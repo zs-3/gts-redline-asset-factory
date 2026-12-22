@@ -1,26 +1,48 @@
-# GTS: REDLINE — Asset Factory
+# GTS: REDLINE — Realistic 3D Asset Factory
 
-Headless Blender asset generation for the GTS: REDLINE retro 2.5D open-world game.
+A headless Blender production pipeline for realistic, game-ready 3D assets. The art direction is realistic—not low-poly, not PS1/PS2 stylized, not pixel art.
+
+## Non-negotiable modelling standard
+
+- **Hard ceiling: 30,000 triangles per exported asset**, including visible mesh parts. The build fails if an asset exceeds the ceiling.
+- The limit is a ceiling, not a modelling target. Use as much geometry as the silhouette, curvature, close-up distance and game performance justify.
+- Smooth automotive body panels, curved glass, shaped lights, detailed wheels, real trim, plausible interiors and separate components.
+- Physically based materials: metallic/roughness, clearcoat paint, tinted glass, rubber, leather, fabric, plastics and chrome.
+- Real UV maps; exported GLB materials must be compatible with glTF 2.0.
+- Realistic proportions and distinct engineering per vehicle class. Never generate a fleet by re-colouring one generic mesh.
+- Each asset has an origin, useful naming, collision proxy, dimensions and triangle-count metadata.
 
 ## Visual target
-Create compact, stylized low-poly 3D assets with carefully shaped silhouettes and hand-authored-looking low-resolution pixel materials. Avoid primitive-only blockouts and large flat unbroken surfaces.
 
-- Fixed orthographic gameplay camera; assets must read clearly from the intended elevated camera angle.
-- Low-poly geometry, but bevels, trim, wheel arches, window recesses, bumpers, lamps, roof details and layered construction should give each model a finished silhouette.
-- Low-resolution nearest-filtered textures / palette-limited materials; dark edge definition comes from geometry/material design, not a mandatory thick outline mesh.
-- Keep model scale, origins, forward axis, collision proxy and material naming consistent.
-- Use modular construction only where it genuinely supports reuse; don't make visually generic assets by overusing cubes.
+Photoreal-leaning real-time game assets with good silhouettes, smooth shading, physically plausible materials and detailed construction. The game may use different render settings at runtime, but assets themselves should not be intentionally simplified into low-poly or pixel-art shapes.
 
-## Build approach
-GitHub Actions runs Blender in background mode on an ephemeral Ubuntu runner. The pipeline builds assets, renders previews, validates exports and uploads ZIP artifacts. It does not require a user PC or shared-hosting compute.
+## Asset groups and order
 
-## Current milestone
-Vehicle Pack v1: sedan, sports coupe, taxi, police cruiser and SUV.
-Each model should include a .blend, .glb, texture images, preview render, collision proxy and JSON metadata.
+1. **Vehicles:** sedans, coupes, muscle cars, sports cars, SUVs, taxis, police vehicles, pickups, vans, motorcycles, boats, helicopters and aircraft.
+2. **Buildings and world:** houses, apartments, shops, service stations, police/fire stations, hospitals, warehouses, bridges and modular road pieces.
+3. **Environment:** trees, shrubs, grass, rocks, fences, street furniture, signs, billboards, utility poles and traffic equipment.
+4. **Interiors and props:** furniture, counters, shelves, doors, windows, appliances, tools, clutter and mission props.
 
-## Directories
-- blender/: Blender Python modules and asset builders
-- configs/: asset specs and palette
-- scripts/: command-line build/validation/package tools
-- output/: generated local output (not committed)
-- .github/workflows/: headless build jobs
+## Vehicle pack v1
+
+The first build focuses on ten genuinely distinct road vehicles: classic sedan, modern sedan, luxury sedan, muscle coupe, sports coupe, SUV, taxi, police cruiser, pickup and cargo van.
+
+Later vehicle packs add motorcycles, boats, helicopters and fixed-wing aircraft. They will use the same 30k triangle budget and export/validation pipeline.
+
+## Pipeline
+
+GitHub Actions runs Blender headlessly on an Ubuntu runner. No local PC or shared-hosting compute is required.
+
+~~~~bash
+blender --background --python-exit-code 1 --python scripts/build_realistic_vehicles.py
+python3 scripts/validate_realistic_pack.py output/realistic-vehicles-v1
+~~~~
+
+Each model is delivered as:
+- Editable .blend
+- Engine-ready .glb
+- Individual presentation render PNG
+- Manifest JSON with dimensions, object names and triangle counts
+- Collision proxy included in the Blender source and clearly identified
+
+Generated output is stored as a GitHub Actions artifact, not committed into the source repository.
