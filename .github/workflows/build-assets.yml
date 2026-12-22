@@ -34,11 +34,17 @@ jobs:
           sudo apt-get install -y blender
           blender --version
       - name: Build assets
+        shell: bash
         run: |
+          set -euo pipefail
           mkdir -p output
-          blender --background --python scripts/build_vehicles.py -- --quality "${{ inputs.quality }}"
+          blender --background --python-exit-code 1 --python scripts/build_vehicles.py -- --quality "${{ inputs.quality }}"
+          test -s output/vehicles-v1/manifest.json
       - name: Validate exports
-        run: python3 scripts/validate_pack.py output/vehicles-v1
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/validate_pack.py output/vehicles-v1
       - name: Upload asset pack
         uses: actions/upload-artifact@v4
         with:
