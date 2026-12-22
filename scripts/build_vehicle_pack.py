@@ -231,15 +231,17 @@ def add_taxi(name):
     d=add_sedan(name,"yellow")
     cube(name+" taxi roof sign",(0,.15,1.58),(.68,.25,.18),M("black"),.035)
     cube(name+" taxi sign face",(0,.15,1.68),(.58,.19,.05),M("yellow"),.015)
-    for s in (-1,1):
-        for i in range(5):
-            cube(name+" checker",(s*1.0,-.7+i*.29,.99),(.035,.15,.10),M("black"),.005)
+    for side in (-1,1):
+        for i in range(8):
+            cube(name+" checker",(side*1.0,-1.02+i*.28,.91),(.035,.14,.12),M("black"),.006)
+        side_label(name+" TAXI side lettering","TAXI",side,1.03,-.02,1.02,.22,M("black"))
     return d
 def add_police(name):
     d=add_sedan(name,"black")
-    for s in (-1,1):
-        cube(name+" white door panel",(s*1.0,-.05,.98),(.035,.90,.44),M("white"),.025)
-        cube(name+" door badge",(s*1.03,-.05,1.00),(.025,.22,.22),M("gold"),.01)
+    for side in (-1,1):
+        cube(name+" white door panel",(side*1.0,-.05,.98),(.045,1.10,.48),M("white"),.035)
+        cube(name+" door badge",(side*1.035,-.05,1.00),(.025,.22,.22),M("gold"),.01)
+        side_label(name+" POLICE door lettering","POLICE",side,1.04,-.05,1.00,.19,M("black"))
     cube(name+" lightbar base",(0,.1,1.58),(1.0,.25,.10),M("black"),.02)
     cube(name+" red beacon",(-.28,.1,1.70),(.38,.22,.18),M("red_light"),.04)
     cube(name+" blue beacon",(.28,.1,1.70),(.38,.22,.18),M("blue_light"),.04)
