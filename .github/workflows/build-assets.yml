@@ -21,6 +21,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: pixel-vehicle-build
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
