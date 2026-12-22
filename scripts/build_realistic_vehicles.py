@@ -68,7 +68,9 @@ def link_parent(obj, root):
     obj.matrix_world = mw
     return obj
 
-def bevel(obj, width=.025, segments=3, angle=None):
+def bevel(obj, width=.025, segments=2, angle=None):
+    # Tiny trims need a single clean chamfer; broad visible edges get at most two bevel bands.
+    segments = max(1, min(int(segments), 2))
     if width > 0:
         mod = obj.modifiers.new("Edge radii | manufactured finish", "BEVEL")
         mod.width = width
@@ -81,7 +83,7 @@ def bevel(obj, width=.025, segments=3, angle=None):
         wn.keep_sharp = True
     return obj
 
-def box(name, loc, dims, material, root, edge=.02, segments=3, rotation=None):
+def box(name, loc, dims, material, root, edge=.02, segments=1, rotation=None):
     bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
     o = bpy.context.object
     o.name = name
@@ -108,9 +110,9 @@ def mesh_object(name, verts, faces, material, root, smooth=False):
 def curve_object(name, points, radius, material, root, cyclic=False):
     data = bpy.data.curves.new(name+"_Curve", "CURVE")
     data.dimensions = "3D"
-    data.resolution_u = 12
+    data.resolution_u = 8
     data.bevel_depth = radius
-    data.bevel_resolution = 3
+    data.bevel_resolution = 2
     spl = data.splines.new("POLY")
     spl.points.add(len(points)-1)
     for p, v in zip(spl.points, points):
@@ -273,7 +275,7 @@ def make_cabin(name,spec,root,bodymat):
 
 def make_tire(name,x,y,z,r,root):
     # Tyre carcass with rounded shoulders, sidewall, tread blocks and a separate multi-spoke rim.
-    bpy.ops.mesh.primitive_cylinder_add(vertices=48,radius=r,depth=.30,location=(x,y,z),rotation=(0,math.pi/2,0))
+    bpy.ops.mesh.primitive_cylinder_add(vertices=32,radius=r,depth=.30,location=(x,y,z),rotation=(0,math.pi/2,0))
     tire=bpy.context.object;tire.name=name+"_Tyre";tire.data.materials.append(MAT["rubber"])
     for p in tire.data.polygons:p.use_smooth=True
     bevel(tire,.065,4)
@@ -281,7 +283,7 @@ def make_tire(name,x,y,z,r,root):
     # Raised sidewall beads.
     for sign in (-1,1):
         xx=x+sign*.151
-        bpy.ops.mesh.primitive_torus_add(major_radius=r*.78,minor_radius=.035,major_segments=24,minor_segments=8,
+        bpy.ops.mesh.primitive_torus_add(major_radius=r*.78,minor_radius=.035,major_segments=20,minor_segments=6,
              location=(xx,y,z),rotation=(0,math.pi/2,0))
         bead=bpy.context.object;bead.name=name+"_Sidewall_Bead";bead.data.materials.append(MAT["rubber_side"])
         for p in bead.data.polygons:p.use_smooth=True
@@ -295,15 +297,15 @@ def make_tire(name,x,y,z,r,root):
     # Brake disc sits behind the alloy wheel face.
     for sign in (-1,1):
         face_x=x+sign*.163
-        bpy.ops.mesh.primitive_cylinder_add(vertices=48,radius=r*.70,depth=.035,
+        bpy.ops.mesh.primitive_cylinder_add(vertices=32,radius=r*.70,depth=.035,
              location=(face_x,y,z),rotation=(0,math.pi/2,0))
         disc=bpy.context.object;disc.name=name+"_Brake_Disc";disc.data.materials.append(MAT["brake"]);link_parent(disc,root)
-        bpy.ops.mesh.primitive_cylinder_add(vertices=48,radius=r*.60,depth=.055,
+        bpy.ops.mesh.primitive_cylinder_add(vertices=32,radius=r*.60,depth=.055,
              location=(face_x+sign*.025,y,z),rotation=(0,math.pi/2,0))
         rim=bpy.context.object;rim.name=name+"_Alloy_Rim";rim.data.materials.append(MAT["brushed"])
         bevel(rim,.015,2);link_parent(rim,root)
         # Deep rim barrel ring and machined outer lip.
-        bpy.ops.mesh.primitive_torus_add(major_radius=r*.55,minor_radius=.026,major_segments=24,minor_segments=6,
+        bpy.ops.mesh.primitive_torus_add(major_radius=r*.55,minor_radius=.026,major_segments=20,minor_segments=5,
              location=(face_x+sign*.06,y,z),rotation=(0,math.pi/2,0))
         lip=bpy.context.object;lip.name=name+"_Machined_Rim_Lip";lip.data.materials.append(MAT["chrome"]);link_parent(lip,root)
         # Ten machined spokes plus lug nuts.
@@ -311,8 +313,8 @@ def make_tire(name,x,y,z,r,root):
             a=2*math.pi*j/6
             yy=y+math.sin(a)*r*.34
             zz=z+math.cos(a)*r*.34
-            box(name+"_Spoke",(face_x+sign*.075,yy,zz),(.045,.20,.065),MAT["chrome"],root,.018,3,rotation=(a,0,0))
-        bpy.ops.mesh.primitive_cylinder_add(vertices=24,radius=r*.17,depth=.09,
+            box(name+"_Spoke",(face_x+sign*.075,yy,zz),(.045,.20,.065),MAT["chrome"],root,.012,1,rotation=(a,0,0))
+        bpy.ops.mesh.primitive_cylinder_add(vertices=16,radius=r*.17,depth=.09,
              location=(face_x+sign*.085,y,z),rotation=(0,math.pi/2,0))
         hub=bpy.context.object;hub.name=name+"_Centre_Cap";hub.data.materials.append(MAT["chrome"]);bevel(hub,.012,2);link_parent(hub,root)
         for j in range(5):
@@ -328,8 +330,8 @@ def make_fender_lips(name,spec,root,bodymat):
     for side in (-1,1):
         for cy in (-spec["wheelbase"]*.5,spec["wheelbase"]*.5):
             points=[]
-            for i in range(25):
-                a=math.pi*i/24
+            for i in range(17):
+                a=math.pi*i/16
                 points.append((side*wb,cy+math.cos(a)*r,wheel_z+math.sin(a)*r))
             curve_object(name+"_Fender_Lip",points,.025,bodymat,root)
 
