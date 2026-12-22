@@ -68,23 +68,28 @@ def line(name,points,radius,material,root):
     o=bpy.data.objects.new(name,cu);bpy.context.collection.objects.link(o);cu.materials.append(material)
     return parent(o,root)
 
-def body_shell(name,L,W,material,root):
-    # Multiple transverse stations give the hood, shoulder and tail a purposeful silhouette.
-    sections=[
-      (-L*.50,W*.39,.48,.77,.90),(-L*.46,W*.48,.48,.88,1.05),
-      (-L*.36,W*.50,.48,.99,1.13),(-L*.22,W*.50,.48,1.02,1.12),
-      ( L*.22,W*.50,.48,1.02,1.12),( L*.37,W*.49,.48,.98,1.10),
-      ( L*.47,W*.44,.48,.86,.99),( L*.50,W*.38,.48,.77,.88)]
+def body_shell(name,L,W,material,root,spec):
+    # Separate class profiles create recognisably different silhouettes, not recolours.
+    style=spec.get("style","sedan")
+    profiles={
+      "sedan":[(-.50,.72,.78),(-.46,.90,.98),(-.36,1.00,1.12),(-.20,1.00,1.15),(.22,1.00,1.13),(.38,.96,1.08),(.48,.84,.94),(.50,.74,.82)],
+      "suv":[(-.50,.78,.90),(-.44,.94,1.18),(-.30,1.00,1.32),(.25,1.00,1.32),(.42,.96,1.25),(.50,.84,1.05)],
+      "pickup":[(-.50,.78,.92),(-.43,.94,1.15),(-.25,1.00,1.20),(.20,1.00,1.20),(.43,.96,1.20),(.50,.86,1.08)],
+      "van":[(-.50,.80,1.05),(-.44,.96,1.40),(-.28,1.00,1.48),(.35,1.00,1.48),(.47,.94,1.40),(.50,.82,1.20)],
+      "supercar":[(-.50,.70,.70),(-.43,.92,.88),(-.28,1.00,.98),(.24,.98,.94),(.42,.84,.82),(.50,.72,.72)],
+      "muscle":[(-.50,.76,.86),(-.44,.96,1.12),(-.30,1.00,1.20),(.25,1.00,1.15),(.43,.90,.98),(.50,.78,.86)]
+    }
     rings=[]
-    for y,w,bottom,shoulder,top in sections:
-        rings.append([(-w*.82,y,bottom),(w*.82,y,bottom),(w,y,bottom+.15),
-          (w,y,shoulder),(w*.82,y,top),(-w*.82,y,top),(-w,y,shoulder),(-w,y,bottom+.15)])
+    for yf,wf,zt in profiles.get(style,profiles["sedan"]):
+        y=yf*L;w=wf*W*.5;shoulder=zt-.18
+        rings.append([(-w*.82,y,.46),(w*.82,y,.46),(w,y,.58),(w,y,shoulder),
+                      (w*.82,y,zt),(-w*.82,y,zt),(-w,y,shoulder),(-w,y,.58)])
     verts=[v for r in rings for v in r];faces=[];n=8
     for k in range(len(rings)-1):
         for i in range(n):
             a=k*n+i;b=k*n+(i+1)%n;faces.append((a,b,b+n,a+n))
     faces.extend([tuple(range(n-1,-1,-1)),tuple((len(rings)-1)*n+i for i in range(n))])
-    return mesh(name+"_formed_shell",verts,faces,material,root,.045)
+    return mesh(name+"_formed_shell",verts,faces,material,root,0)
 
 def cabin(name,spec,root,bodymat):
     yf=spec.get("cab_front",-.92);yr=spec.get("cab_rear",.92)
@@ -136,7 +141,7 @@ def arch(name,side,cy,cz,r,root,material):
 def make_car(spec):
     n=spec["name"];L=spec.get("length",4.45);W=spec.get("width",1.88);paint=M[spec.get("paint","blue")]
     root=bpy.data.objects.new(n,None);bpy.context.collection.objects.link(root)
-    body_shell(n,L,W,paint,root)
+    body_shell(n,L,W,paint,root,spec)
     # separate, shaped deck panels add readable hood/trunk separation without box-like body stacking
     box(n+"_hood_top",(0,-L*.34,1.115),(W*.86,L*.25,.035),M[spec.get("hood",spec.get("paint","blue"))],root,.05)
     box(n+"_boot_top",(0,L*.39,1.055),(W*.81,L*.15,.035),M[spec.get("trunk",spec.get("paint","blue"))],root,.035)
