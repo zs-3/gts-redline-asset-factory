@@ -1,0 +1,21 @@
+{
+  "name": "GTS Redline world palette",
+  "colors": {
+    "asphalt": "#34313B",
+    "shadowPurple": "#51445F",
+    "highlight": "#E6D6B5",
+    "warmConcrete": "#B8A88D",
+    "foliage": "#597C43",
+    "deepGreen": "#294E3D",
+    "window": "#314B5C",
+    "rubber": "#211F25",
+    "lampWarm": "#E9C66E",
+    "red": "#A8423E",
+    "blue": "#356B9B"
+  },
+  "texture": {
+    "defaultSize": 64,
+    "filter": "nearest",
+    "paletteLimited": true
+  }
+}
