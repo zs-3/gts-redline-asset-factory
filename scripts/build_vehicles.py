@@ -263,11 +263,24 @@ def setup(quality,center_x):
     cam=bpy.context.object;target=Vector((center_x,0,1.0))
     cam.rotation_euler=(target-cam.location).to_track_quat("-Z","Y").to_euler()
     cam.data.type="ORTHO";cam.data.ortho_scale=7.2;sc.camera=cam
-    sc.render.engine="BLENDER_EEVEE"
-    sc.eevee.taa_render_samples=32 if quality=="preview" else 64
-    sc.render.resolution_x=1200;sc.render.resolution_y=850;sc.render.resolution_percentage=100
-    sc.render.image_settings.file_format="PNG";sc.view_settings.view_transform="Standard"
-    sc.view_settings.look="Medium High Contrast";sc.view_settings.exposure=.4;sc.view_settings.gamma=1
+    # Workbench gives flat graphic shading; render small, then nearest-neighbour upscale.
+    sc.render.engine="BLENDER_WORKBENCH"
+    sc.display.shading.light="STUDIO"
+    sc.display.shading.studio_light="paint.sl"
+    sc.display.shading.color_type="MATERIAL"
+    sc.display.shading.show_shadows=True
+    sc.display.shading.show_cavity=True
+    sc.display.shading.cavity_type="BOTH"
+    sc.display.shading.curvature_ridge_factor=1.8
+    sc.display.shading.curvature_valley_factor=1.4
+    sc.display.shading.show_object_outline=True
+    sc.display.shading.object_outline_color=(.012,.010,.022)
+    sc.display.shading.background_type="WORLD"
+    sc.display.shading.show_specular_highlight=False
+    sc.render.resolution_x=480;sc.render.resolution_y=320;sc.render.resolution_percentage=100
+    sc.render.image_settings.file_format="PNG"
+    sc.render.image_settings.color_mode="RGBA"
+    sc.render.film_transparent=True
     return cam
 
 def save_blend_asset(path,root):
@@ -327,7 +340,7 @@ def main():
         cam.location=(7.6,-11.5,8.2)
         cam.rotation_euler=(Vector((0,0,1.0))-cam.location).to_track_quat("-Z","Y").to_euler()
         cam.data.ortho_scale=6.9
-        scene.render.resolution_x=1200;scene.render.resolution_y=850
+        scene.render.resolution_x=480;scene.render.resolution_y=320
         for obj in scene.objects:
             if obj.name=="Key_Light":obj.location=(5,-5,9);obj.data.energy=2600;obj.data.size=8
             elif obj.name=="Fill_Light":obj.location=(-5,-2,7);obj.data.energy=1900;obj.data.size=7
@@ -345,7 +358,7 @@ def main():
     target=Vector((0,center_y,1.0))
     cam.rotation_euler=(target-cam.location).to_track_quat("-Z","Y").to_euler()
     cam.data.ortho_scale=26
-    scene.render.resolution_x=1800;scene.render.resolution_y=1200
+    scene.render.resolution_x=640;scene.render.resolution_y=440
     for obj in scene.objects:
         if obj.name=="Key_Light":obj.location=(-5,-5,17);obj.data.energy=9000;obj.data.size=20
         elif obj.name=="Fill_Light":obj.location=(10,1,14);obj.data.energy=7500;obj.data.size=18
