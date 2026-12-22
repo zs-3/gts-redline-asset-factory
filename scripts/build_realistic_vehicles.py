@@ -528,7 +528,7 @@ def unwrap_asset(root):
 
 def evaluated_triangles(root):
     depsgraph=bpy.context.evaluated_depsgraph_get()
-    total=0;per_object={}
+    total=0;per_object={};uv_missing=[]
     for obj in [root]+list(root.children_recursive):
         if obj.type!="MESH":continue
         evaluated=obj.evaluated_get(depsgraph)
@@ -536,10 +536,12 @@ def evaluated_triangles(root):
         if mesh is None:continue
         mesh.calc_loop_triangles()
         count=len(mesh.loop_triangles)
+        if obj.get("asset_role")!="collision" and len(obj.data.polygons)>0 and len(obj.data.uv_layers)==0:
+            uv_missing.append(obj.name)
         evaluated.to_mesh_clear()
         per_object[obj.name]=count
         total+=count
-    return total,per_object
+    return total,per_object,uv_missing
 
 def save_blend(path,root):
     objects=[root]+list(root.children_recursive)
@@ -641,7 +643,7 @@ def main():
     for spec in specs():
         root=build_vehicle(spec)
         unwrap_asset(root)
-        triangles,per_object=evaluated_triangles(root)
+        triangles,per_object,uv_missing=evaluated_triangles(root)
         if triangles>MAX_TRIANGLES:
             raise RuntimeError("%s exceeds hard triangle budget: %d > %d"%(spec["name"],triangles,MAX_TRIANGLES))
         glb=os.path.join(OUT_DIR,spec["name"]+".glb")
@@ -655,7 +657,7 @@ def main():
           "triangle_count":triangles,"triangle_limit":MAX_TRIANGLES,
           "files":[spec["name"]+".blend",spec["name"]+".glb","preview_"+spec["name"]+".png"],
           "collision_object":root.name+"_COLLISION",
-          "mesh_triangle_counts":per_object
+          "mesh_triangle_counts":per_object,"uv_missing_objects":uv_missing
         }
         all_roots.append(root);manifest.append(item)
     # Render every vehicle separately so geometry can be judged at useful size.
