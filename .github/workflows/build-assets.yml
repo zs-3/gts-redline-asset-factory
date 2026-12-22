@@ -1,0 +1,48 @@
+name: Build Asset Pack
+
+on:
+  workflow_dispatch:
+    inputs:
+      pack:
+        description: Asset pack to build
+        required: true
+        default: vehicles-v1
+        type: choice
+        options:
+          - vehicles-v1
+      quality:
+        description: Preview quality
+        required: true
+        default: preview
+        type: choice
+        options:
+          - preview
+          - final
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender
+          blender --version
+      - name: Build assets
+        run: |
+          mkdir -p output
+          blender --background --python scripts/build_vehicles.py -- --quality "${{ inputs.quality }}"
+      - name: Validate exports
+        run: python3 scripts/validate_pack.py output/vehicles-v1
+      - name: Upload asset pack
+        uses: actions/upload-artifact@v4
+        with:
+          name: gts-vehicles-v1
+          path: output/vehicles-v1/
+          if-no-files-found: error
+          retention-days: 14
