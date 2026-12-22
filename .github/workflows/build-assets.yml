@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       quality:
-        description: Preview quality
+        description: Render quality
         required: true
         default: preview
         type: choice
@@ -24,7 +24,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Install Blender and headless graphics libraries
@@ -36,7 +36,7 @@ jobs:
           blender --version
           export PYTHONPATH="/usr/lib/python3/dist-packages:${PYTHONPATH:-}"
           blender --background --python-expr "import numpy; print('NumPy available:', numpy.__version__)"
-      - name: Build vehicles v2
+      - name: Build detailed vehicle pack v3
         shell: bash
         run: |
           set -euo pipefail
@@ -44,17 +44,17 @@ jobs:
           export PYTHONPATH="/usr/lib/python3/dist-packages:${PYTHONPATH:-}"
           QUALITY="${{ inputs.quality || 'preview' }}"
           blender --background --factory-startup --python-exit-code 1 --python scripts/build_vehicles.py -- --quality "$QUALITY"
-          test -s output/vehicles-v2/manifest.json
-          test -s output/vehicles-v2/vehicles_contact_sheet.png
-      - name: Validate v2 exports
+          test -s output/vehicles-v3/manifest.json
+          test -s output/vehicles-v3/vehicles_contact_sheet.png
+      - name: Validate v3 models, UVs and previews
         shell: bash
         run: |
           set -euo pipefail
-          python3 scripts/validate_pack.py output/vehicles-v2
+          python3 scripts/validate_pack.py output/vehicles-v3
       - name: Upload asset pack
         uses: actions/upload-artifact@v4
         with:
-          name: gts-vehicles-v2
-          path: output/vehicles-v2/
+          name: gts-vehicles-v3
+          path: output/vehicles-v3/
           if-no-files-found: error
           retention-days: 14
