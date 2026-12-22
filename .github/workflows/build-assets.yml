@@ -23,13 +23,13 @@ jobs:
       - name: Install Blender and Python dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender python3 libegl1 libgl1 libgl1-mesa-dri libxkbcommon0 libxrender1 libxi6 libxfixes3 libxext6
+          sudo apt-get install -y blender python3 libegl1 libgl1 libgl1-mesa-dri libxkbcommon0 libxrender1 libxi6 libxfixes3 libxext6 python3-numpy python3-pil
           blender --version
           echo 'EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1'
       - name: Build vehicle assets
         run: |
           mkdir -p output/vehicles-v1
-          EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 blender --background --factory-startup --python scripts/build_vehicle_pack.py -- --output output/vehicles-v1
+          PYTHONPATH=/usr/lib/python3/dist-packages EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 blender --background --factory-startup --python-exit-code 1 --python scripts/build_vehicle_pack.py -- --output output/vehicles-v1
       - name: Validate triangle budgets and exports
         run: python3 scripts/validate_pack.py output/vehicles-v1
       - name: Upload asset pack
