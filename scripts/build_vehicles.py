@@ -1,5 +1,5 @@
 """GTS: REDLINE vehicle generator v2: shaped low-poly meshes, proper side-facing wheels and detailed vehicle trims."""
-import bpy, math, os, sys, json, argparse
+import bpy, math, os, sys, json, argparse, bmesh
 from mathutils import Vector
 
 def args_cli():
@@ -49,6 +49,9 @@ def box(name,loc,dims,material,root,edge=.025,rot=None):
 
 def mesh(name,verts,faces,material,root,edge=0):
     me=bpy.data.meshes.new(name+"_mesh");me.from_pydata(verts,[],faces);me.materials.append(material);me.update()
+    bm=bmesh.new();bm.from_mesh(me)
+    if bm.faces:bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces))
+    bm.to_mesh(me);bm.free();me.update()
     o=bpy.data.objects.new(name,me);bpy.context.collection.objects.link(o)
     for p in me.polygons:p.use_smooth=False
     finish_bevel(o,edge)
@@ -81,7 +84,7 @@ def body_shell(name,L,W,material,root):
         for i in range(n):
             a=k*n+i;b=k*n+(i+1)%n;faces.append((a,b,b+n,a+n))
     faces.extend([tuple(range(n-1,-1,-1)),tuple((len(rings)-1)*n+i for i in range(n))])
-    return mesh(name+"_formed_shell",verts,faces,material,root,.018)
+    return mesh(name+"_formed_shell",verts,faces,material,root,.045)
 
 def cabin(name,spec,root,bodymat):
     yf=spec.get("cab_front",-.92);yr=spec.get("cab_rear",.92)
@@ -90,7 +93,7 @@ def cabin(name,spec,root,bodymat):
     wb=spec.get("cab_width",.80);wt=spec.get("roof_width",.66)
     verts=[(-wb,yf,zb),(wb,yf,zb),(wb,yr,zb),(-wb,yr,zb),
            (-wt,rf,zt),(wt,rf,zt),(wt,rr,zt),(-wt,rr,zt)]
-    mesh(name+"_tapered_cabin",verts,[(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7),(4,5,6,7)],bodymat,root,.018)
+    mesh(name+"_tapered_cabin",verts,[(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7),(4,5,6,7)],bodymat,root,.035)
     panel(name+"_front_windshield",[(-wb*.84,yf-.025,zb+.035),(wb*.84,yf-.025,zb+.035),
         (wt*.88,rf-.018,zt-.045),(-wt*.88,rf-.018,zt-.045)],M["glass"],root)
     panel(name+"_rear_glass",[(-wb*.80,yr+.02,zb+.035),(wb*.80,yr+.02,zb+.035),
@@ -217,25 +220,53 @@ def make_car(spec):
 
 def setup(quality,center_x):
     bpy.ops.object.select_all(action="SELECT");bpy.ops.object.delete(use_global=False)
-    floor=mat("studio_floor",(.16,.155,.17),.92)
-    bpy.ops.mesh.primitive_plane_add(size=100,location=(center_x,0,.17))
+    floor=mat("studio_floor",(.24,.23,.25),.88)
+    bpy.ops.mesh.primitive_plane_add(size=120,location=(center_x,0,.17))
     pl=bpy.context.object;pl.name="preview_floor";pl.data.materials.append(floor)
-    bpy.ops.object.light_add(type="AREA",location=(center_x+1,-7,11))
-    light=bpy.context.object;light.data.energy=1750;light.data.shape="DISK";light.data.size=8
-    bpy.ops.object.camera_add(location=(center_x+10,-17,12))
+    # Three broad area lights prevent the far end of an asset lineup from going black.
+    light_specs=[
+      ("Key_Light",(center_x-7,-7,12),5200,13),
+      ("Fill_Light",(center_x+8,-3,9),3600,11),
+      ("Rim_Light",(center_x+1,8,11),4200,12)
+    ]
+    for name,loc,energy,size in light_specs:
+        bpy.ops.object.light_add(type="AREA",location=loc)
+        o=bpy.context.object;o.name=name;o.data.energy=energy;o.data.shape="DISK";o.data.size=size
+        o.rotation_euler=(Vector((center_x,0,1))-o.location).to_track_quat("-Z","Y").to_euler()
+    sc=bpy.context.scene
+    if sc.world is None:sc.world=bpy.data.worlds.new("GTS_Studio_World")
+    sc.world.use_nodes=True
+    bg=sc.world.node_tree.nodes.get("Background")
+    bg.inputs["Color"].default_value=(.32,.31,.34,1)
+    bg.inputs["Strength"].default_value=.55
+    bpy.ops.object.camera_add(location=(8,-12,8))
     cam=bpy.context.object;target=Vector((center_x,0,1.0))
     cam.rotation_euler=(target-cam.location).to_track_quat("-Z","Y").to_euler()
-    cam.data.type="ORTHO";cam.data.ortho_scale=47;bpy.context.scene.camera=cam
-    sc=bpy.context.scene;sc.render.engine="BLENDER_EEVEE"
-    sc.eevee.taa_render_samples=24 if quality=="preview" else 64
-    sc.render.resolution_x=1900;sc.render.resolution_y=1050;sc.render.resolution_percentage=100
+    cam.data.type="ORTHO";cam.data.ortho_scale=7.2;sc.camera=cam
+    sc.render.engine="BLENDER_EEVEE"
+    sc.eevee.taa_render_samples=32 if quality=="preview" else 64
+    sc.render.resolution_x=1200;sc.render.resolution_y=850;sc.render.resolution_percentage=100
     sc.render.image_settings.file_format="PNG";sc.view_settings.view_transform="Standard"
-    sc.view_settings.look="Medium High Contrast";sc.view_settings.exposure=0;sc.view_settings.gamma=1
+    sc.view_settings.look="Medium High Contrast";sc.view_settings.exposure=.4;sc.view_settings.gamma=1
+    return cam
 
 def save_blend_asset(path,root):
     bpy.data.libraries.write(path,set([root]+list(root.children_recursive)),fake_user=True,compress=True)
 
+def smart_uv(root):
+    # Each mesh gets a real UV map; this keeps later pixel texture atlases possible.
+    for ob in [root]+list(root.children_recursive):
+        if ob.type!="MESH" or not ob.data.polygons or len(ob.data.uv_layers)>0:
+            continue
+        bpy.ops.object.select_all(action="DESELECT")
+        ob.select_set(True);bpy.context.view_layer.objects.active=ob
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.uv.smart_project(island_margin=.025,area_weight=0.0,correct_aspect=True,scale_to_bounds=False)
+        bpy.ops.object.mode_set(mode="OBJECT")
+
 def export_asset(root,spec,out):
+    smart_uv(root)
     bpy.ops.object.select_all(action="DESELECT")
     for o in [root]+list(root.children_recursive):o.select_set(True)
     bpy.context.view_layer.objects.active=root
@@ -244,7 +275,7 @@ def export_asset(root,spec,out):
     save_blend_asset(os.path.join(out,spec["name"]+".blend"),root)
 
 def main():
-    args=args_cli();out=os.path.abspath("output/vehicles-v2");os.makedirs(out,exist_ok=True)
+    args=args_cli();out=os.path.abspath("output/vehicles-v3");os.makedirs(out,exist_ok=True)
     specs=[
       {"name":"sedan","paint":"red","length":4.35,"width":1.86,"body_top":1.17,"roof_z":1.92},
       {"name":"luxury_sedan","paint":"navy","hood":"navy","trunk":"navy","kind":"luxury","length":4.75,"width":1.91,"body_top":1.20,"roof_z":1.96},
@@ -255,19 +286,50 @@ def main():
       {"name":"muscle","paint":"orange","kind":"racer","length":4.48,"width":1.94,"body_top":1.18,"roof_z":1.85},
       {"name":"suv","paint":"cream","kind":"suv","length":4.55,"width":1.98,"body_top":1.28,"roof_z":2.08,"cab_front":-.96,"cab_rear":1.05,"roof_front":-.68,"roof_rear":.82,"cab_width":.86,"roof_width":.75}
     ]
-    setup(args.quality,0)
+    cam=setup(args.quality,0)
     roots=[]
-    for i,s in enumerate(specs):
-        root=make_car(s)
-        export_asset(root,s,out)     # export with the asset origin at world origin
-        root.location=(i*5.5,0,0)    # only then move it into the overview lineup
+    for i,spec in enumerate(specs):
+        root=make_car(spec)
+        export_asset(root,spec,out)  # each GLB and BLEND is exported at ground-centred origin
         roots.append(root)
-    center=(len(specs)-1)*5.5*.5
-    # Re-aim overview camera and key light to centre the full lineup.
-    cam=bpy.context.scene.camera
-    cam.location.x+=center
-    cam.rotation_euler=(Vector((center,0,1))-cam.location).to_track_quat("-Z","Y").to_euler()
-    bpy.context.scene.render.filepath=os.path.join(out,"vehicles_contact_sheet.png")
+
+    # Render each asset separately at a useful scale for visual review.
+    scene=bpy.context.scene
+    all_members={r:[r]+list(r.children_recursive) for r in roots}
+    for i,root in enumerate(roots):
+        saved_locations={r:r.location.copy() for r in roots}
+        saved_hidden={o:o.hide_render for group in all_members.values() for o in group}
+        for r in roots:
+            for ob in all_members[r]:
+                ob.hide_render=(r is not root)
+        root.location=(0,0,0)
+        cam.location=(7.6,-11.5,8.2)
+        cam.rotation_euler=(Vector((0,0,1.0))-cam.location).to_track_quat("-Z","Y").to_euler()
+        cam.data.ortho_scale=6.9
+        scene.render.resolution_x=1200;scene.render.resolution_y=850
+        for obj in scene.objects:
+            if obj.name=="Key_Light":obj.location=(5,-5,9);obj.data.energy=2600;obj.data.size=8
+            elif obj.name=="Fill_Light":obj.location=(-5,-2,7);obj.data.energy=1900;obj.data.size=7
+            elif obj.name=="Rim_Light":obj.location=(0,6,8);obj.data.energy=2200;obj.data.size=8
+        scene.render.filepath=os.path.join(out,"preview_"+specs[i]["name"]+".png")
+        bpy.ops.render.render(write_still=True)
+        for r,loc in saved_locations.items():r.location=loc
+        for ob,hidden in saved_hidden.items():ob.hide_render=hidden
+
+    # Two-row asset overview: every vehicle remains large enough to recognise.
+    for i,root in enumerate(roots):
+        root.location=((i%4-1.5)*5.7,(i//4)*7.0,0)
+    center_y=3.5
+    cam.location=(8,-18+center_y,14+center_y*.15)
+    target=Vector((0,center_y,1.0))
+    cam.rotation_euler=(target-cam.location).to_track_quat("-Z","Y").to_euler()
+    cam.data.ortho_scale=26
+    scene.render.resolution_x=1800;scene.render.resolution_y=1200
+    for obj in scene.objects:
+        if obj.name=="Key_Light":obj.location=(-5,-5,17);obj.data.energy=9000;obj.data.size=20
+        elif obj.name=="Fill_Light":obj.location=(10,1,14);obj.data.energy=7500;obj.data.size=18
+        elif obj.name=="Rim_Light":obj.location=(0,12,16);obj.data.energy=8500;obj.data.size=18
+    scene.render.filepath=os.path.join(out,"vehicles_contact_sheet.png")
     bpy.ops.render.render(write_still=True)
     manifest=[]
     for s in specs:
