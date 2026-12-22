@@ -189,11 +189,13 @@ def make_body_shell(name, spec, root, bodymat):
     faces.append(tuple((stations-1)*n+j for j in range(n)))
     body=mesh_object(name+"_Body_Shell",verts,faces,bodymat,root,True)
     # Cut real wheel wells through both flanks so the tyres sit inside body arches.
-    radius=spec.get("wheel_radius",.43)+.105
+    wheel_radius=spec.get("wheel_radius",.43)
+    radius=wheel_radius+.105
+    wheel_center_z=wheel_radius+.015
     wheel_y=spec["wheelbase"]*.5
     for y in (-wheel_y,wheel_y):
         bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=radius, depth=W*2.4,
-            location=(0,y,.57), rotation=(0,math.pi/2,0))
+            location=(0,y,wheel_center_z), rotation=(0,math.pi/2,0))
         cutter=bpy.context.object
         cutter.name="TEMP_WheelWell_Cutter"
         mod=body.modifiers.new("Wheel well cutout","BOOLEAN")
@@ -285,8 +287,8 @@ def make_tire(name,x,y,z,r,root):
         for p in bead.data.polygons:p.use_smooth=True
         link_parent(bead,root)
     # Circumferential tread blocks; the sidewall retains a separate material.
-    for i in range(32):
-        a=2*math.pi*i/32
+    for i in range(24):
+        a=2*math.pi*i/24
         yy=y+math.sin(a)*(r*.94)
         zz=z+math.cos(a)*(r*.94)
         box(name+"_Tread_Block",(x,yy,zz),(.19,.075,.035),MAT["rubber_side"],root,.009,2,rotation=(a,0,0))
@@ -305,8 +307,8 @@ def make_tire(name,x,y,z,r,root):
              location=(face_x+sign*.06,y,z),rotation=(0,math.pi/2,0))
         lip=bpy.context.object;lip.name=name+"_Machined_Rim_Lip";lip.data.materials.append(MAT["chrome"]);link_parent(lip,root)
         # Ten machined spokes plus lug nuts.
-        for j in range(10):
-            a=2*math.pi*j/10
+        for j in range(8):
+            a=2*math.pi*j/8
             yy=y+math.sin(a)*r*.34
             zz=z+math.cos(a)*r*.34
             box(name+"_Spoke",(face_x+sign*.075,yy,zz),(.045,.20,.065),MAT["chrome"],root,.018,3,rotation=(a,0,0))
@@ -321,12 +323,13 @@ def make_tire(name,x,y,z,r,root):
 
 def make_fender_lips(name,spec,root,bodymat):
     W=spec["width"]; wb=W*.5+.014; r=spec.get("wheel_radius",.43)+.10
+    wheel_z=spec.get("wheel_radius",.43)+.015
     for side in (-1,1):
         for cy in (-spec["wheelbase"]*.5,spec["wheelbase"]*.5):
             points=[]
             for i in range(25):
                 a=math.pi*i/24
-                points.append((side*wb,cy+math.cos(a)*r,.57+math.sin(a)*r))
+                points.append((side*wb,cy+math.cos(a)*r,wheel_z+math.sin(a)*r))
             curve_object(name+"_Fender_Lip",points,.025,bodymat,root)
 
 def make_front_rear_details(name,spec,root,bodymat):
@@ -475,8 +478,9 @@ def add_class_equipment(name,spec,root,bodymat):
         box(name+"_Rear_Spare_Wheel_Cover",(0,-L*.53,1.03),(.60,.12,.66),MAT["black_trim"],root,.09,6)
 
 def add_collision(root,spec):
-    bpy.ops.mesh.primitive_cube_add(size=1,location=(0,0,spec.get("height",2.0)*.48))
-    o=bpy.context.object;o.name=root.name+"_COLLISION";o.dimensions=(spec["width"]*.90,spec["length"]*.92,spec.get("height",2.0)*.88)
+    collision_height=spec.get("roof_z",spec.get("height",2.0))+.20
+    bpy.ops.mesh.primitive_cube_add(size=1,location=(0,0,collision_height*.50))
+    o=bpy.context.object;o.name=root.name+"_COLLISION";o.dimensions=(spec["width"]*.90,spec["length"]*.92,collision_height)
     bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
     o.display_type="WIRE";o.hide_render=True;o.hide_viewport=True
     o["asset_role"]="collision"
@@ -496,7 +500,7 @@ def build_vehicle(spec):
     for side in (-1,1):
         for y in (-spec["wheelbase"]*.5,spec["wheelbase"]*.5):
             x=side*(spec["width"]*.5+.13)
-            make_tire(name+"_Wheel",x,y,.57,spec.get("wheel_radius",.43),root)
+            make_tire(name+"_Wheel",x,y,spec.get("wheel_radius",.43)+.015,spec.get("wheel_radius",.43),root)
     add_class_equipment(name,spec,root,bodymat)
     add_collision(root,spec)
     root.location=(0,0,0)
@@ -559,7 +563,7 @@ def export_glb(path,root):
 
 def make_studio():
     floor_mat=principled("Studio floor | neutral graphite",(.115,.125,.14),.05,.78)
-    bpy.ops.mesh.primitive_plane_add(size=200,location=(0,0,.035))
+    bpy.ops.mesh.primitive_plane_add(size=200,location=(0,0,.0))
     floor=bpy.context.object;floor.name="Studio_Floor";floor.data.materials.append(floor_mat)
     world=bpy.data.worlds.new("GTS Neutral Studio") if bpy.context.scene.world is None else bpy.context.scene.world
     bpy.context.scene.world=world;world.use_nodes=True
