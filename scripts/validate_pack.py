@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Strict structural validation for GTS: REDLINE vehicle pack v3."""
+"""Validate distinct GTS: REDLINE pixel-art vehicle assets."""
 import json, os, sys
 
-root = sys.argv[1] if len(sys.argv) > 1 else "output/vehicles-v3"
-required = ["sedan", "luxury_sedan", "taxi", "police_cruiser", "racer", "supercar", "muscle", "suv"]
+root = sys.argv[1] if len(sys.argv) > 1 else "output/vehicles-v4"
+required = ["old_sedan", "modern_sedan", "muscle_car", "supercar", "suv", "taxi", "police_cruiser", "work_truck", "delivery_van"]
 errors = []
 for name in required:
     for ext in (".blend", ".glb"):
@@ -14,9 +14,9 @@ for name in required:
             errors.append("Suspiciously small: " + path)
     preview = os.path.join(root, "preview_" + name + ".png")
     if not os.path.isfile(preview) or os.path.getsize(preview) < 1024:
-        errors.append("Missing close-up preview: " + preview)
+        errors.append("Missing pixel-art close-up preview: " + preview)
 
-for filename in ("manifest.json", "vehicles_contact_sheet.png", "vehicles_v3_master.blend"):
+for filename in ("manifest.json", "vehicles_contact_sheet.png", "vehicles_v4_master.blend"):
     path = os.path.join(root, filename)
     if not os.path.isfile(path) or os.path.getsize(path) < 1024:
         errors.append("Missing or invalid: " + path)
@@ -30,10 +30,13 @@ if os.path.isfile(manifest_path):
         missing = set(required) - names
         if missing:
             errors.append("Manifest missing vehicles: " + ", ".join(sorted(missing)))
+        for item in data:
+            if not item.get("style"):
+                errors.append("Missing silhouette style for: " + str(item.get("name")))
     except Exception as exc:
         errors.append("Invalid manifest: " + str(exc))
 
 if errors:
     print("\n".join(errors))
     sys.exit(1)
-print("Vehicle v3 validation passed: %d models, UV mapping, GLB/BLEND and close-up previews." % len(required))
+print("Pixel vehicle v4 validation passed: %d distinct models with GLB/BLEND and pixel previews." % len(required))
