@@ -155,7 +155,7 @@ def make_car(spec):
         box(n+"_door_handle",(side*W*.515,.08,.99),(.035,.15,.04),M["chrome"],root,.012)
         box(n+"_mirror",(side*W*.55,-.88,1.29),(.15,.18,.13),paint,root,.035)
         box(n+"_mirror_glass",(side*W*.60,-.88,1.29),(.025,.11,.07),M["glass"],root,.01)
-        for cy in (-L*.29,L*.29):arch(n,side,cy,.53,.49,root,paint)
+        for cy in (spec.get("wheel_rear",-.31)*L,spec.get("wheel_front",.31)*L):arch(n,side,cy,.53,spec.get("wheel_radius",.39)+.10,root,paint)
     for side in (-1,1):
         for cy in (-L*.305,L*.305):
             wheel(n+"_wheel",side*W*.515,cy,.53,.43 if spec.get("kind")=="suv" else .39,root)
@@ -280,16 +280,17 @@ def export_asset(root,spec,out):
     save_blend_asset(os.path.join(out,spec["name"]+".blend"),root)
 
 def main():
-    args=args_cli();out=os.path.abspath("output/vehicles-v3");os.makedirs(out,exist_ok=True)
+    args=args_cli();out=os.path.abspath("output/vehicles-v4");os.makedirs(out,exist_ok=True)
     specs=[
-      {"name":"sedan","paint":"red","length":4.35,"width":1.86,"body_top":1.17,"roof_z":1.92},
-      {"name":"luxury_sedan","paint":"navy","hood":"navy","trunk":"navy","kind":"luxury","length":4.75,"width":1.91,"body_top":1.20,"roof_z":1.96},
-      {"name":"taxi","paint":"yellow","kind":"taxi","length":4.42,"width":1.88,"body_top":1.18,"roof_z":1.94},
-      {"name":"police_cruiser","paint":"black","kind":"police","length":4.58,"width":1.92,"body_top":1.19,"roof_z":1.96},
-      {"name":"racer","paint":"blue","kind":"racer","length":4.32,"width":1.95,"body_top":1.12,"roof_z":1.82,"cab_front":-.95,"cab_rear":.74,"roof_front":-.60,"roof_rear":.48},
-      {"name":"supercar","paint":"green","kind":"racer","length":4.30,"width":1.98,"body_top":1.05,"roof_z":1.65,"cab_front":-.85,"cab_rear":.65,"roof_front":-.52,"roof_rear":.40,"cab_width":.78,"roof_width":.63},
-      {"name":"muscle","paint":"orange","kind":"racer","length":4.48,"width":1.94,"body_top":1.18,"roof_z":1.85},
-      {"name":"suv","paint":"cream","kind":"suv","length":4.55,"width":1.98,"body_top":1.28,"roof_z":2.08,"cab_front":-.96,"cab_rear":1.05,"roof_front":-.68,"roof_rear":.82,"cab_width":.86,"roof_width":.75}
+      {"name":"old_sedan","paint":"cream","style":"sedan","length":4.40,"width":1.84,"roof_z":1.83,"cab_front":-.88,"cab_rear":.88,"roof_front":-.54,"roof_rear":.54,"wheel_rear":-.32,"wheel_front":.32,"wheel_radius":.37},
+      {"name":"modern_sedan","paint":"blue","style":"sedan","length":4.55,"width":1.90,"roof_z":1.91,"cab_front":-.94,"cab_rear":.90,"roof_front":-.59,"roof_rear":.60,"wheel_rear":-.33,"wheel_front":.33,"wheel_radius":.39},
+      {"name":"muscle_car","paint":"orange","style":"muscle","kind":"racer","length":4.75,"width":1.96,"roof_z":1.84,"cab_front":-.55,"cab_rear":.94,"roof_front":-.25,"roof_rear":.57,"cab_width":.80,"roof_width":.68,"wheel_rear":-.34,"wheel_front":.34,"wheel_radius":.41},
+      {"name":"supercar","paint":"green","style":"supercar","kind":"racer","length":4.55,"width":2.00,"roof_z":1.55,"cab_front":-.82,"cab_rear":.66,"roof_front":-.49,"roof_rear":.39,"cab_width":.78,"roof_width":.62,"wheel_rear":-.34,"wheel_front":.34,"wheel_radius":.40},
+      {"name":"suv","paint":"red","style":"suv","kind":"suv","length":4.65,"width":2.02,"roof_z":2.12,"cab_front":-.96,"cab_rear":1.04,"roof_front":-.68,"roof_rear":.83,"cab_width":.88,"roof_width":.78,"wheel_rear":-.34,"wheel_front":.34,"wheel_radius":.44},
+      {"name":"taxi","paint":"yellow","style":"sedan","kind":"taxi","length":4.40,"width":1.86,"roof_z":1.86,"cab_front":-.91,"cab_rear":.89,"roof_front":-.56,"roof_rear":.57,"wheel_rear":-.32,"wheel_front":.32,"wheel_radius":.38},
+      {"name":"police_cruiser","paint":"black","style":"sedan","kind":"police","length":4.72,"width":1.94,"roof_z":1.90,"cab_front":-.91,"cab_rear":.92,"roof_front":-.57,"roof_rear":.60,"wheel_rear":-.34,"wheel_front":.34,"wheel_radius":.40},
+      {"name":"work_truck","paint":"red","style":"pickup","kind":"pickup","length":4.95,"width":2.02,"roof_z":1.92,"cab_front":-.98,"cab_rear":.12,"roof_front":-.68,"roof_rear":-.05,"cab_width":.88,"roof_width":.76,"wheel_rear":-.34,"wheel_front":.34,"wheel_radius":.43},
+      {"name":"delivery_van","paint":"white","style":"van","kind":"van","length":5.10,"width":2.05,"roof_z":2.22,"cab_front":-1.00,"cab_rear":.98,"roof_front":-.73,"roof_rear":.80,"cab_width":.90,"roof_width":.82,"wheel_rear":-.35,"wheel_front":.35,"wheel_radius":.43}
     ]
     cam=setup(args.quality,0)
     roots=[]
@@ -338,9 +339,9 @@ def main():
     bpy.ops.render.render(write_still=True)
     manifest=[]
     for s in specs:
-        manifest.append({"name":s["name"],"forward_axis":"-Y","units":"meters","origin":"ground_center",
+        manifest.append({"name":s["name"],"style":s.get("style"),"forward_axis":"-Y","units":"meters","origin":"ground_center",
             "files":[s["name"]+".blend",s["name"]+".glb"],"collision_object":s["name"]+"_COL","kind":s.get("kind","sedan")})
     with open(os.path.join(out,"manifest.json"),"w",encoding="utf-8") as f:json.dump(manifest,f,indent=2)
-    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out,"vehicles_v3_master.blend"))
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out,"vehicles_v4_master.blend"))
 
 if __name__=="__main__":main()
