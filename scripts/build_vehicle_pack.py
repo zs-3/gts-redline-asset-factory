@@ -99,7 +99,7 @@ def car_base(name, color, L=4.5,W=1.9, body_h=.72, roof_h=1.45, front_y=2.25, re
     for y in (-axle_y,axle_y):
         for s in (-1,1):
             x=s*(W*.50)
-            wheel(name+" wheel",x,y,tire,.36,.22)
+            wheel(name+" wheel",x,y,tire,tire,.22)
             # small dark arch accent over the wheel
             bpy.ops.mesh.primitive_torus_add(major_radius=tire+.035,minor_radius=.045,major_segments=16,minor_segments=6,
                 location=(s*(W*.50-.015),y,.48),rotation=(0,math.pi/2,0))
@@ -325,8 +325,10 @@ def export_one(name,builder):
     bpy.context.view_layer.objects.active=meshes[0]
     # Preview settings.
     setup_camera(meshes)
-    scene=bpy.context.scene; scene.render.engine="BLENDER_EEVEE"
-    scene.eevee.taa_render_samples=24
+    scene=bpy.context.scene
+    scene.render.engine="BLENDER_EEVEE_NEXT" if bpy.app.version >= (4,2,0) else "BLENDER_EEVEE"
+    try: scene.eevee.taa_render_samples=24
+    except Exception: pass
     scene.render.resolution_x=640; scene.render.resolution_y=480; scene.render.resolution_percentage=100
     scene.render.image_settings.file_format="PNG"; scene.render.film_transparent=False
     scene.view_settings.view_transform="Standard"; scene.view_settings.look="Medium High Contrast"; scene.view_settings.exposure=0; scene.view_settings.gamma=1
