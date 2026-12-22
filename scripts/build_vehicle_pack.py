@@ -66,54 +66,81 @@ def reset_scene():
     for datablocks in (bpy.data.meshes,bpy.data.curves,bpy.data.cameras,bpy.data.lights):
         for d in list(datablocks):
             if d.users==0: datablocks.remove(d)
-def car_base(name, color, L=4.5,W=1.9, body_h=.72, roof_h=1.45, front_y=2.25, rear_y=-2.25,
+def side_label(name, text, side, x, y, z, size, material):
+    bpy.ops.object.text_add(location=(side*x,y,z))
+    o=bpy.context.object; o.name=name; o.data.body=text; o.data.size=size
+    o.data.align_x="CENTER"; o.data.align_y="CENTER"; o.data.extrude=.002
+    o.rotation_euler=(math.pi/2,0,math.pi/2 if side>0 else -math.pi/2)
+    assign(o,material)
+    bpy.ops.object.convert(target="MESH")
+    bpy.context.object.name=name
+    return bpy.context.object
+
+def car_base(name, color, L=4.5,W=1.9, body_h=.92, roof_h=1.45, front_y=2.25, rear_y=-2.25,
              cab_front=1.05,cab_rear=-1.1,cab_w=1.55, wheelbase=2.75, tire=.35, hood_raise=.0,
              roof_len=1.85, body_style="sedan"):
-    # +Y is nose. Every archetype gets its own proportions, not a paint-only variant.
+    # Sculpted low-poly body shell: tapered nose/tail, shoulders and changing hood/trunk height.
     paint=M(color); trim=M("black"); glass=M("glass")
-    # lower body / hood / trunk as separate volumes to create a readable profile
-    cube(name+" lower unibody",(0,0,.62),(W,L,.66),paint,.10)
-    cube(name+" hood",(0,front_y*.57,.91),(W*.96,front_y*.86,.22+hood_raise),paint,.055)
-    cube(name+" rear deck",(0,rear_y*.55,.91),(W*.95,abs(rear_y)*.82,.22),paint,.05)
-    # sill and bumpers
-    cube(name+" front bumper",(0,front_y+.03,.42),(W*1.02,.16,.18),M("chrome"),.035)
-    cube(name+" rear bumper",(0,rear_y-.02,.42),(W*1.02,.16,.18),M("chrome"),.035)
-    # roof cabin with sloped front and rear pillars
+    rings=[
+        (front_y, .75, .78),
+        (front_y-.28, .94, .94+hood_raise),
+        (cab_front+.04, .99, body_h),
+        (cab_rear-.04, .99, body_h),
+        (rear_y+.30, .93, .94),
+        (rear_y, .76, .78)
+    ]
+    verts=[]
+    for y,frac,ztop in rings:
+        hw=W*frac/2; zb=.43
+        verts.extend([(-hw,y,zb),(hw,y,zb),(hw,y,ztop),(-hw,y,ztop)])
+    faces=[(0,3,2,1)]
+    for i in range(len(rings)-1):
+        a=i*4; b=(i+1)*4
+        faces.extend([(a,a+1,b+1,b),(a+1,a+2,b+2,b+1),(a+2,a+3,b+3,b+2),(a+3,a,b,b+3)])
+    last=(len(rings)-1)*4; faces.append((last,last+1,last+2,last+3))
+    body=mesh_obj(name+" sculpted body shell",verts,faces,paint); bevel(body,.045,1)
+    # Lower rocker rails and bumpers.
+    cube(name+" front bumper",(0,front_y+.05,.43),(W*1.02,.16,.18),M("chrome"),.035)
+    cube(name+" rear bumper",(0,rear_y-.04,.43),(W*1.02,.16,.18),M("chrome"),.035)
+    cube(name+" front valance",(0,front_y-.03,.57),(W*.92,.10,.12),trim,.02)
+    cube(name+" rear valance",(0,rear_y+.03,.57),(W*.92,.10,.12),trim,.02)
+    # Cabin is a tapered 3D shell with a sloped windscreen and rear glass.
     yf,yb=cab_front,cab_rear; zbase=body_h; ztop=roof_h
     verts=[(-cab_w/2,yb,zbase),(cab_w/2,yb,zbase),(cab_w/2,yf,zbase),(-cab_w/2,yf,zbase),
            (-cab_w*.43,yb+.20,ztop),(cab_w*.43,yb+.20,ztop),(cab_w*.43,yf-.28,ztop),(-cab_w*.43,yf-.28,ztop)]
     faces=[(0,1,2,3),(4,7,6,5),(0,4,5,1),(3,2,6,7),(0,3,7,4),(1,5,6,2)]
     cabin=mesh_obj(name+" cabin shell",verts,faces,paint); bevel(cabin,.035,1)
-    # windshield and rear glass; side windows divided by a central pillar
     window_quad(name+" windshield",[(-cab_w*.39,yf-.20,ztop-.04),(cab_w*.39,yf-.20,ztop-.04),(cab_w*.46,yf-.02,zbase+.06),(-cab_w*.46,yf-.02,zbase+.06)],glass)
     window_quad(name+" rear glass",[(-cab_w*.39,yb+.16,ztop-.04),(cab_w*.39,yb+.16,ztop-.04),(cab_w*.46,yb+.02,zbase+.06),(-cab_w*.46,yb+.02,zbase+.06)],glass)
-    for s in (-1,1):
-        x=s*cab_w*.445
+    for side in (-1,1):
+        x=side*cab_w*.445
         window_quad(name+" front side glass",[(x,yf-.02,zbase+.07),(x,yf-.25,ztop-.08),(x,(yf+yb)/2-.05,ztop-.08),(x,(yf+yb)/2-.05,zbase+.07)],glass)
         window_quad(name+" rear side glass",[(x,(yf+yb)/2+.04,zbase+.07),(x,(yf+yb)/2+.04,ztop-.08),(x,yb+.17,ztop-.08),(x,yb+.02,zbase+.07)],glass)
-        cube(name+" mirror",(s*(W*.53),yf-.12,1.13),(.16,.22,.12),paint,.035)
-        cube(name+" door handle",(s*(W*.505),-.05,.91),(.035,.20,.045),M("chrome"),.01)
-        cube(name+" side sill",(s*(W*.50),0,.48),(.09,L*.62,.12),trim,.02)
-    # wheel arches: visible dark arch surrounds, with correct side-facing tires
+        cube(name+" mirror",(side*(W*.52),yf-.12,1.13),(.16,.22,.12),paint,.035)
+        cube(name+" door handle",(side*(W*.505),-.05,body_h+.02),(.035,.20,.045),M("chrome"),.01)
+        cube(name+" rocker trim",(side*(W*.50),0,.52),(.07,L*.62,.10),trim,.02)
+        bar(name+" hood character line",(side*W*.31,front_y-.22,.91),(side*W*.31,cab_front+.08,body_h+.015),.012,M("chrome"),6)
+        bar(name+" beltline trim",(side*W*.50,front_y-.25,.83),(side*W*.50,rear_y+.25,.83),.012,M("chrome"),6)
+    # Four side-facing wheels, multi-part rims and low-poly arch surrounds.
     axle_y=wheelbase/2
     for y in (-axle_y,axle_y):
-        for s in (-1,1):
-            x=s*(W*.50)
+        for side in (-1,1):
+            x=side*(W*.50)
             wheel(name+" wheel",x,y,tire,tire,.22)
-            # small dark arch accent over the wheel
-            bpy.ops.mesh.primitive_torus_add(major_radius=tire+.035,minor_radius=.045,major_segments=16,minor_segments=6,
-                location=(s*(W*.50-.015),y,.48),rotation=(0,math.pi/2,0))
-            assign(bpy.context.object,trim); bpy.context.object.name=name+" wheel arch trim"
-    # lamps, grille, plate and rear light clusters
-    cube(name+" grille",(0,front_y+.035,.72),(W*.35,.035,.20),trim,.025)
-    for s in (-1,1):
-        cube(name+" headlamp",(s*W*.36,front_y+.05,.79),(W*.18,.05,.13),M("light"),.02)
-        cube(name+" tail lamp",(s*W*.40,rear_y-.04,.78),(W*.14,.05,.20),M("tail"),.02)
-    cube(name+" front plate",(0,front_y+.065,.48),(.42,.025,.09),M("white"),.008)
-    # windscreen wipers and door seam details
-    for s in (-1,1):
-        bar(name+" wiper",(s*.05,yf-.04,zbase+.08),(s*.34,yf-.11,zbase+.08),.018,trim,6)
-        bar(name+" door seam",(s*(W*.505),-.65,.65),(s*(W*.505),-.65,1.05),.012,trim,6)
+            bpy.ops.mesh.primitive_torus_add(major_radius=tire+.025,minor_radius=.035,major_segments=16,minor_segments=6,
+                location=(side*(W*.50-.012),y,tire),rotation=(0,math.pi/2,0))
+            assign(bpy.context.object,trim); bpy.context.object.name=name+" wheel arch lip"
+    # Distinct front fascia and rear lamp clusters.
+    cube(name+" grille",(0,front_y+.065,.69),(W*.34,.035,.19),trim,.02)
+    for side in (-1,1):
+        cube(name+" headlamp",(side*W*.36,front_y+.075,.76),(W*.19,.05,.14),M("light"),.025)
+        cube(name+" indicator",(side*W*.45,front_y+.07,.64),(.10,.05,.07),M("orange"),.012)
+        cube(name+" tail lamp",(side*W*.39,rear_y-.06,.76),(W*.14,.05,.19),M("tail"),.02)
+        bar(name+" rear exhaust",(side*W*.32,rear_y-.14,.34),(side*W*.32,rear_y-.30,.34),.045,M("chrome"),8)
+        bar(name+" wiper",(side*.04,yf-.05,zbase+.08),(side*.34,yf-.12,zbase+.08),.018,trim,6)
+        bar(name+" door seam",(side*(W*.505),-.68,.57),(side*(W*.505),-.68,body_h+.10),.012,trim,6)
+    cube(name+" front plate",(0,front_y+.09,.49),(.42,.025,.09),M("white"),.008)
+    cube(name+" rear plate",(0,rear_y-.08,.49),(.42,.025,.09),M("white"),.008)
     return {"front_y":front_y,"rear_y":rear_y,"W":W,"L":L,"roof_h":roof_h,"paint":paint}
 
 def add_sedan(name,color="cream"):
@@ -300,7 +327,7 @@ def setup_camera(objects):
     lo=Vector(tuple(min(p[i] for p in pts) for i in range(3)))
     hi=Vector(tuple(max(p[i] for p in pts) for i in range(3)))
     centre=(lo+hi)/2; span=max(hi.x-lo.x,hi.y-lo.y,hi.z-lo.z)
-    bpy.ops.object.camera_add(location=(centre.x+span*1.45,centre.y-span*1.75,centre.z+span*1.35))
+    bpy.ops.object.camera_add(location=(centre.x+span*1.45,centre.y+span*1.75,centre.z+span*1.35))
     cam=bpy.context.object; cam.name="Preview Camera"; cam.data.type="ORTHO"; cam.data.ortho_scale=span*2.15
     cam.rotation_euler=(Vector(centre)-cam.location).to_track_quat("-Z","Y").to_euler()
     bpy.context.scene.camera=cam
