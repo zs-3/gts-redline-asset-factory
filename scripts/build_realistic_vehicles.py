@@ -650,6 +650,10 @@ def main():
         unwrap_asset(root)
         triangles,per_object,uv_missing=evaluated_triangles(root)
         if triangles>MAX_TRIANGLES:
+            print("TRIANGLE DIAGNOSTICS for",spec["name"])
+            for object_name,count in sorted(per_object.items(),key=lambda item:item[1],reverse=True)[:35]:
+                print("  %8d  %s"%(count,object_name))
+            print("UVs missing:",uv_missing[:30])
             raise RuntimeError("%s exceeds hard triangle budget: %d > %d"%(spec["name"],triangles,MAX_TRIANGLES))
         glb=os.path.join(OUT_DIR,spec["name"]+".glb")
         blend=os.path.join(OUT_DIR,spec["name"]+".blend")
