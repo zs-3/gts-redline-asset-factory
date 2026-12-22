@@ -1,4 +1,4 @@
-"""GTS: REDLINE vehicle generator v2: shaped low-poly meshes, proper side-facing wheels and detailed vehicle trims."""
+"""GTS: REDLINE pixel-art vehicle generator v4: distinct silhouettes and outlined low-resolution renders."""
 import bpy, math, os, sys, json, argparse, bmesh
 from mathutils import Vector
 
@@ -271,8 +271,8 @@ def setup(quality,center_x):
     sc.display.shading.show_shadows=True
     sc.display.shading.show_cavity=True
     sc.display.shading.cavity_type="BOTH"
-    sc.display.shading.curvature_ridge_factor=1.8
-    sc.display.shading.curvature_valley_factor=1.4
+    sc.display.shading.cavity_ridge_factor=1.8
+    sc.display.shading.cavity_valley_factor=1.4
     sc.display.shading.show_object_outline=True
     sc.display.shading.object_outline_color=(.012,.010,.022)
     sc.display.shading.background_type="WORLD"
