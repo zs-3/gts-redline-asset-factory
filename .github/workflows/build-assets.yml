@@ -27,34 +27,44 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - name: Install Blender and headless graphics libraries
+      - name: Install Blender and image processing libraries
         shell: bash
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y blender python3-numpy libegl1 libgl1 libglx-mesa0 libegl-mesa0 libosmesa6
+          sudo apt-get install -y blender python3-numpy python3-pil libegl1 libgl1 libglx-mesa0 libegl-mesa0 libosmesa6
           blender --version
-          export PYTHONPATH="/usr/lib/python3/dist-packages:${PYTHONPATH:-}"
-          blender --background --python-expr "import numpy; print('NumPy available:', numpy.__version__)"
-      - name: Build detailed vehicle pack v3
+      - name: Build distinct pixel-art vehicle models
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p output
-          export PYTHONPATH="/usr/lib/python3/dist-packages:${PYTHONPATH:-}"
-          QUALITY="${{ inputs.quality || 'preview' }}"
-          blender --background --factory-startup --python-exit-code 1 --python scripts/build_vehicles.py -- --quality "$QUALITY"
-          test -s output/vehicles-v3/manifest.json
-          test -s output/vehicles-v3/vehicles_contact_sheet.png
-      - name: Validate v3 models, UVs and previews
+          blender --background --factory-startup --python-exit-code 1 --python scripts/build_vehicles.py -- --quality "${{ inputs.quality || 'preview' }}"
+          test -s output/vehicles-v4/manifest.json
+          test -s output/vehicles-v4/vehicles_contact_sheet.png
+      - name: Pixelate renders with nearest-neighbour upscale
         shell: bash
         run: |
           set -euo pipefail
-          python3 scripts/validate_pack.py output/vehicles-v3
+          python3 - <<'PY'
+          from PIL import Image
+          from pathlib import Path
+          root = Path("output/vehicles-v4")
+          files = list(root.glob("preview_*.png")) + [root / "vehicles_contact_sheet.png"]
+          for path in files:
+              image = Image.open(path).convert("RGBA")
+              image.resize((image.width * 3, image.height * 3), Image.Resampling.NEAREST).save(path)
+              print(f"Pixelated {path.name}: {image.width}x{image.height} -> {image.width*3}x{image.height*3}")
+          PY
+      - name: Validate v4 models and previews
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/validate_pack.py output/vehicles-v4
       - name: Upload asset pack
         uses: actions/upload-artifact@v4
         with:
-          name: gts-vehicles-v3
-          path: output/vehicles-v3/
+          name: gts-pixel-vehicles-v4
+          path: output/vehicles-v4/
           if-no-files-found: error
           retention-days: 14
