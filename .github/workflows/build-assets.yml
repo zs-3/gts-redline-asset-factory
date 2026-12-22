@@ -1,16 +1,17 @@
-name: Build Asset Pack
+name: Build Realistic Asset Pack
 
 on:
   push:
-    branches: [main]
+    branches: [realistic-3d]
     paths:
-      - "scripts/build_vehicles.py"
-      - "scripts/validate_pack.py"
+      - "scripts/build_realistic_vehicles.py"
+      - "scripts/validate_realistic_pack.py"
+      - "configs/asset_standards.json"
       - ".github/workflows/build-assets.yml"
   workflow_dispatch:
     inputs:
       quality:
-        description: Render quality
+        description: Preview or final rendering quality
         required: true
         default: preview
         type: choice
@@ -22,53 +23,46 @@ permissions:
   contents: read
 
 concurrency:
-  group: pixel-vehicle-build
+  group: realistic-asset-build
   cancel-in-progress: true
 
 jobs:
-  build:
+  build-vehicles:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - name: Install Blender and image processing libraries
+
+      - name: Install Blender and headless rendering dependencies
         shell: bash
         run: |
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y blender python3-numpy python3-pil libegl1 libgl1 libglx-mesa0 libegl-mesa0 libosmesa6
           blender --version
-      - name: Build distinct pixel-art vehicle models
+          export PYTHONPATH="/usr/lib/python3/dist-packages:${PYTHONPATH:-}"
+          blender --background --python-expr "import bpy; print('Blender Python ready:', bpy.app.version_string)"
+
+      - name: Build realistic vehicle models
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p output
-          blender --background --factory-startup --python-exit-code 1 --python scripts/build_vehicles.py -- --quality "${{ inputs.quality || 'preview' }}"
-          test -s output/vehicles-v4/manifest.json
-          test -s output/vehicles-v4/vehicles_contact_sheet.png
-      - name: Pixelate renders with nearest-neighbour upscale
+          export PYTHONPATH="/usr/lib/python3/dist-packages:${PYTHONPATH:-}"
+          QUALITY="${{ inputs.quality || 'preview' }}"
+          blender --background --factory-startup --python-exit-code 1 --python scripts/build_realistic_vehicles.py -- --quality "$QUALITY"
+          test -s output/realistic-vehicles-v1/manifest.json
+          test -s output/realistic-vehicles-v1/contact_sheet.png
+
+      - name: Validate triangles, UVs and exports
         shell: bash
         run: |
           set -euo pipefail
-          python3 - <<'PY'
-          from PIL import Image
-          from pathlib import Path
-          root = Path("output/vehicles-v4")
-          files = list(root.glob("preview_*.png")) + [root / "vehicles_contact_sheet.png"]
-          for path in files:
-              image = Image.open(path).convert("RGBA")
-              image.resize((image.width * 3, image.height * 3), Image.Resampling.NEAREST).save(path)
-              print(f"Pixelated {path.name}: {image.width}x{image.height} -> {image.width*3}x{image.height*3}")
-          PY
-      - name: Validate v4 models and previews
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 scripts/validate_pack.py output/vehicles-v4
-      - name: Upload asset pack
+          python3 scripts/validate_realistic_pack.py output/realistic-vehicles-v1
+
+      - name: Upload realistic vehicle pack
         uses: actions/upload-artifact@v4
         with:
-          name: gts-pixel-vehicles-v4
-          path: output/vehicles-v4/
+          name: gts-realistic-vehicles-v1
+          path: output/realistic-vehicles-v1/
           if-no-files-found: error
           retention-days: 14
