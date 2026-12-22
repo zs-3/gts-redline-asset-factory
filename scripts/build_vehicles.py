@@ -213,6 +213,21 @@ def make_car(spec):
         for side in (-1,1):
             box(n+"_spoiler_stay",(side*.55,L*.43,1.29),(.06,.09,.23),M["black"],root,.01)
             box(n+"_stripe",(side*.25,-.18,1.15),(.09,1.35,.025),M["white"],root,.006)
+    elif kind=="pickup":
+        # An actual open pickup bed with separate inner floor, raised rails and tailgate.
+        for side in (-1,1):
+            box(n+"_bed_side_rail",(side*W*.43,L*.365,1.27),(W*.12,L*.25,.30),paint,root,.025)
+            box(n+"_bed_inner",(side*W*.43,L*.365,1.115),(W*.09,L*.21,.025),M["dark"],root,.01)
+        box(n+"_bed_front_wall",(0,L*.235,1.27),(W*.88,.10,.30),paint,root,.02)
+        box(n+"_tailgate",(0,L*.485,1.21),(W*.86,.09,.27),paint,root,.02)
+        box(n+"_bed_floor",(0,L*.36,1.10),(W*.75,L*.23,.035),M["dark"],root,.01)
+        box(n+"_front_bullbar",(0,front-.14,.80),(W*.84,.10,.18),M["dark"],root,.02)
+    elif kind=="van":
+        # Distinct high-roof cargo van, with broad uninterrupted cargo panels.
+        box(n+"_cargo_roof",(0,.32,2.23),(W*.84,L*.34,.055),paint,root,.02)
+        for side in (-1,1):
+            box(n+"_cargo_side_panel",(side*W*.505,.34,1.19),(.035,L*.31,.54),paint,root,.015)
+            line(n+"_sliding_door",[(side*W*.525,.02,.68),(side*W*.525,.02,1.65)],.012,M["dark"],root)
     elif kind=="suv":
         box(n+"_roof_rail",(0,0,2.11),(W*.70,L*.40,.055),M["dark"],root,.018)
         for side in (-1,1):box(n+"_roof_rail_side",(side*.58,0,2.14),(.055,L*.40,.06),M["chrome"],root,.012)
