@@ -1,177 +1,266 @@
-"""Procedural GTS: REDLINE vehicle pack builder.
-
-Run with:
-  blender --background --python scripts/build_vehicles.py -- --quality preview
-"""
+"""GTS: REDLINE vehicle generator v2: shaped low-poly meshes, proper side-facing wheels and detailed vehicle trims."""
 import bpy, math, os, sys, json, argparse
 from mathutils import Vector
 
-def args_after_dashes():
-    argv=sys.argv
-    argv=argv[argv.index("--")+1:] if "--" in argv else []
+def args_cli():
+    a=sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else []
     p=argparse.ArgumentParser()
-    p.add_argument("--quality", choices=("preview","final"), default="preview")
-    return p.parse_args(argv)
+    p.add_argument("--quality",choices=("preview","final"),default="preview")
+    return p.parse_args(a)
 
-def mat(name, color, metallic=0.0, roughness=0.78):
-    m=bpy.data.materials.new(name); m.diffuse_color=(*color,1)
-    m.use_nodes=True
+def mat(name,c,rough=.74,metal=0):
+    m=bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    m.diffuse_color=(*c,1); m.use_nodes=True
     bs=m.node_tree.nodes.get("Principled BSDF")
-    bs.inputs["Base Color"].default_value=(*color,1)
-    bs.inputs["Metallic"].default_value=metallic
-    bs.inputs["Roughness"].default_value=roughness
+    bs.inputs["Base Color"].default_value=(*c,1)
+    bs.inputs["Roughness"].default_value=rough
+    bs.inputs["Metallic"].default_value=metal
     return m
 
-PALETTE={
- "paint_red":(0.56,0.12,0.12),"paint_blue":(0.12,0.27,0.48),
- "paint_yellow":(0.85,0.55,0.12),"paint_green":(0.22,0.39,0.25),
- "paint_silver":(0.48,0.49,0.48),"paint_black":(0.075,0.075,0.09),
- "glass":(0.055,0.13,0.19),"rubber":(0.035,0.035,0.045),
- "chrome":(0.62,0.62,0.56),"lamp":(0.95,0.72,0.32),
- "white":(0.78,0.75,0.66),"red":(0.65,0.08,0.08),"blue":(0.08,0.2,0.55)
+COL={
+"black":(.025,.028,.038),"rubber":(.012,.014,.019),"glass":(.025,.105,.155),
+"chrome":(.52,.57,.58),"alloy":(.34,.39,.43),"lamp":(.96,.72,.30),"tail":(.62,.055,.045),
+"white":(.82,.79,.68),"cream":(.76,.70,.55),"red":(.62,.055,.065),"blue":(.055,.20,.49),
+"navy":(.035,.075,.17),"yellow":(.94,.59,.055),"green":(.19,.48,.11),"orange":(.91,.30,.035),
+"teal":(.055,.48,.48),"dark":(.07,.075,.085),"interior":(.10,.12,.15)
 }
-M={k:mat(k,v,0.25 if k in ("chrome",) else 0.0) for k,v in PALETTE.items()}
+M={k:mat("GTS_"+k,v,metal=.45 if k in ("chrome","alloy") else 0) for k,v in COL.items()}
 
-def bevel(obj, amount=0.07, segments=1):
-    mod=obj.modifiers.new("small silhouette bevels","BEVEL")
-    mod.width=amount; mod.segments=segments
-    obj.modifiers.new("weighted corner normals","WEIGHTED_NORMAL")
+def parent(obj,root):
+    world=obj.matrix_world.copy()
+    obj.parent=root
+    obj.matrix_world=world
     return obj
 
-def cube(name, loc, scale, material, bevel_amt=0.04):
-    bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
-    o=bpy.context.object; o.name=name; o.dimensions=scale
-    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-    if material: o.data.materials.append(material)
-    if bevel_amt: bevel(o,bevel_amt,1)
+def finish_bevel(o,w=.03,segments=1):
+    if w:
+        b=o.modifiers.new("crafted_edge_bevel","BEVEL");b.width=w;b.segments=segments
+        o.modifiers.new("weighted_corner_normals","WEIGHTED_NORMAL")
     return o
 
-def mesh_obj(name, verts, faces, material):
-    me=bpy.data.meshes.new(name+"Mesh"); me.from_pydata(verts,[],faces); me.materials.append(material)
-    ob=bpy.data.objects.new(name,me); bpy.context.collection.objects.link(ob)
-    bevel(ob,0.035,1)
-    return ob
+def box(name,loc,dims,material,root,edge=.025,rot=None):
+    bpy.ops.mesh.primitive_cube_add(size=1,location=loc)
+    o=bpy.context.object;o.name=name;o.dimensions=dims
+    bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
+    if rot:o.rotation_euler=rot
+    if material:o.data.materials.append(material)
+    finish_bevel(o,edge)
+    return parent(o,root)
 
-def wheel(name, x, y, z, radius=0.36, width=0.22):
-    bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=radius, depth=width,
-       end_fill_type="NGON", location=(x,y,z), rotation=(math.pi/2,0,0))
-    o=bpy.context.object; o.name=name; o.data.materials.append(M["rubber"])
-    bevel(o,0.025,1)
-    bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=radius*0.52, depth=width+0.018,
-       location=(x,y,z), rotation=(math.pi/2,0,0))
-    hub=bpy.context.object; hub.name=name+"_hub"; hub.data.materials.append(M["chrome"])
-    bevel(hub,0.015,1)
-    return o
+def mesh(name,verts,faces,material,root,edge=0):
+    me=bpy.data.meshes.new(name+"_mesh");me.from_pydata(verts,[],faces);me.materials.append(material);me.update()
+    o=bpy.data.objects.new(name,me);bpy.context.collection.objects.link(o)
+    for p in me.polygons:p.use_smooth=False
+    finish_bevel(o,edge)
+    return parent(o,root)
 
-def make_car(spec, out_dir):
-    bpy.ops.object.select_all(action="DESELECT")
-    root=bpy.data.objects.new(spec["name"],None); bpy.context.collection.objects.link(root)
-    # Dimensions and recognisable shoulder/hood/trunk profile. Front points toward -Y.
-    L=spec.get("length",4.25); W=spec.get("width",1.82); H=spec.get("height",1.25)
-    z0=0.68
-    lower=cube(spec["name"]+"_lower_body",(0,0,z0),(W,L*0.94,H*0.55),M[spec["paint"]],0.13)
-    lower.parent=root
-    hood=cube(spec["name"]+"_hood",(0,-L*0.31,z0+H*0.27),(W*0.96,L*0.30,H*0.17),M[spec["paint"]],0.09); hood.parent=root
-    trunk=cube(spec["name"]+"_trunk",(0,L*0.34,z0+H*0.22),(W*0.95,L*0.23,H*0.14),M[spec["paint"]],0.07); trunk.parent=root
-    # Tapered greenhouse / cabin mesh with sloped windshield and rear glass surfaces.
-    y1=-L*0.23; y2=L*0.20; zb=z0+H*0.39; zt=zb+H*0.57
-    inset=W*0.17
-    verts=[(-W*.44,y1,zb),(W*.44,y1,zb),(-W*.44,y2,zb),(W*.44,y2,zb),
-           (-W*.34,y1+0.17,zt),(W*.34,y1+0.17,zt),(-W*.34,y2-0.11,zt),(W*.34,y2-0.11,zt)]
-    faces=[(0,1,5,4),(2,6,7,3),(0,4,6,2),(1,3,7,5),(4,5,7,6)]
-    cab=mesh_obj(spec["name"]+"_cabin",verts,faces,M[spec["paint"]]); cab.parent=root
-    # Front and rear glass panels, side windows, pillars as separate contrasting elements.
-    cube(spec["name"]+"_front_windshield",(0,y1+0.035,zb+H*.23),(W*.68,0.045,H*.34),M["glass"],0.035).parent=root
-    cube(spec["name"]+"_rear_glass",(0,y2-0.03,zb+H*.23),(W*.65,0.04,H*.31),M["glass"],0.025).parent=root
+def panel(name,verts,material,root):
+    return mesh(name,verts,[tuple(range(len(verts)))],material,root)
+
+def line(name,points,radius,material,root):
+    cu=bpy.data.curves.new(name+"_curve","CURVE");cu.dimensions="3D";cu.resolution_u=1
+    cu.bevel_depth=radius;cu.bevel_resolution=1
+    sp=cu.splines.new("POLY");sp.points.add(len(points)-1)
+    for p,v in zip(sp.points,points):p.co=(*v,1)
+    o=bpy.data.objects.new(name,cu);bpy.context.collection.objects.link(o);cu.materials.append(material)
+    return parent(o,root)
+
+def body_shell(name,L,W,material,root):
+    # Multiple transverse stations give the hood, shoulder and tail a purposeful silhouette.
+    sections=[
+      (-L*.50,W*.39,.48,.77,.90),(-L*.46,W*.48,.48,.88,1.05),
+      (-L*.36,W*.50,.48,.99,1.13),(-L*.22,W*.50,.48,1.02,1.12),
+      ( L*.22,W*.50,.48,1.02,1.12),( L*.37,W*.49,.48,.98,1.10),
+      ( L*.47,W*.44,.48,.86,.99),( L*.50,W*.38,.48,.77,.88)]
+    rings=[]
+    for y,w,bottom,shoulder,top in sections:
+        rings.append([(-w*.82,y,bottom),(w*.82,y,bottom),(w,y,bottom+.15),
+          (w,y,shoulder),(w*.82,y,top),(-w*.82,y,top),(-w,y,shoulder),(-w,y,bottom+.15)])
+    verts=[v for r in rings for v in r];faces=[];n=8
+    for k in range(len(rings)-1):
+        for i in range(n):
+            a=k*n+i;b=k*n+(i+1)%n;faces.append((a,b,b+n,a+n))
+    faces.extend([tuple(range(n-1,-1,-1)),tuple((len(rings)-1)*n+i for i in range(n))])
+    return mesh(name+"_formed_shell",verts,faces,material,root,.018)
+
+def cabin(name,spec,root,bodymat):
+    yf=spec.get("cab_front",-.92);yr=spec.get("cab_rear",.92)
+    rf=spec.get("roof_front",-.57);rr=spec.get("roof_rear",.62)
+    zb=spec.get("body_top",1.18);zt=spec.get("roof_z",1.92)
+    wb=spec.get("cab_width",.80);wt=spec.get("roof_width",.66)
+    verts=[(-wb,yf,zb),(wb,yf,zb),(wb,yr,zb),(-wb,yr,zb),
+           (-wt,rf,zt),(wt,rf,zt),(wt,rr,zt),(-wt,rr,zt)]
+    mesh(name+"_tapered_cabin",verts,[(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7),(4,5,6,7)],bodymat,root,.018)
+    panel(name+"_front_windshield",[(-wb*.84,yf-.025,zb+.035),(wb*.84,yf-.025,zb+.035),
+        (wt*.88,rf-.018,zt-.045),(-wt*.88,rf-.018,zt-.045)],M["glass"],root)
+    panel(name+"_rear_glass",[(-wb*.80,yr+.02,zb+.035),(wb*.80,yr+.02,zb+.035),
+        (wt*.86,rr+.02,zt-.045),(-wt*.86,rr+.02,zt-.045)],M["glass"],root)
     for side in (-1,1):
-        for yy in (-0.075,0.105):
-            cube(spec["name"]+"_side_window",(side*W*.405,yy,zb+H*.27),(0.035,0.20,H*.30),M["glass"],0.025).parent=root
-        cube(spec["name"]+"_mirror",(side*W*.52,-L*.18,zb+H*.10),(0.13,0.18,0.13),M[spec["paint"]],0.035).parent=root
-        cube(spec["name"]+"_door_handle",(side*W*.505,0.02,z0+H*.22),(0.025,0.15,0.045),M["chrome"],0.015).parent=root
-    # bumpers, grille, lamps, tail lamps, wheel arch trim and skirts
-    for yy in (-L*.48,L*.48):
-        cube(spec["name"]+"_bumper",(0,yy,z0-H*.07),(W*1.02,0.16,0.18),M["chrome"],0.035).parent=root
-    cube(spec["name"]+"_grille",(0,-L*.493,z0+0.01),(W*.32,0.025,0.18),M["paint_black"],0.025).parent=root
-    for x in (-W*.34,W*.34):
-        cube(spec["name"]+"_headlamp",(x,-L*.49,z0+0.20),(0.22,0.035,0.13),M["lamp"],0.025).parent=root
-        cube(spec["name"]+"_tail_lamp",(x,L*.47,z0+0.20),(0.20,0.035,0.14),M["red"],0.02).parent=root
-    for x in (-W*.48,W*.48):
-        for y in (-L*.30,L*.30):
-            w=wheel(spec["name"]+"_wheel",x,y,0.48,0.34 if spec.get("type")!="suv" else 0.39)
-            w.parent=root
-            # hub is just created after wheel; parent it too
-            bpy.context.view_layer.objects.active=w
-            for ob in bpy.context.selected_objects:
-                if ob.name.endswith("_hub"): ob.parent=root
-    # Small roof details and taxi/police identity
-    if spec.get("roof_sign"):
-        cube(spec["name"]+"_roof_sign",(0,0,zt+0.08),(0.68,0.32,0.16),M[spec["roof_sign"]],0.035).parent=root
-    if spec.get("stripe"):
+        x=side*(wb+.014);y0=yf+.10;y1=rf+.09;y2=rr-.08;y3=yr-.10
+        low=zb+.10;high=zt-.12;split=(y1+y2)*.51
+        panel(name+"_front_side_window",[(x,y0,low),(x,split-.035,low),(x,split-.075,high),(x,y1,high)],M["glass"],root)
+        panel(name+"_rear_side_window",[(x,split+.045,low),(x,y3,low),(x,y2,high),(x,split+.075,high)],M["glass"],root)
+        for yy in (y0,split,y3):
+            box(name+"_window_pillar",(x,yy,(low+high)*.5),(.045,.065,high-low+.08),M["dark"],root,.012)
+        line(name+"_belt_trim",[(x,y0,low-.035),(x,y3,low-.035)],.022,M["chrome"],root)
+    box(name+"_roof",(0,(rf+rr)*.5,zt+.005),(wt*2.02,rr-rf,.045),bodymat,root,.04)
+    for side in (-1,1):
+        line(name+"_roof_gutter",[(side*wt*.94,rf+.02,zt+.035),(side*wt*.94,rr-.02,zt+.035)],.016,M["chrome"],root)
+
+def wheel(name,x,y,z,r,root):
+    # The cylinder axis is X: the visible rim is on the OUTSIDE of the car.
+    bpy.ops.mesh.primitive_cylinder_add(vertices=16,radius=r,depth=.30,location=(x,y,z),rotation=(0,math.pi/2,0))
+    tire=bpy.context.object;tire.name=name+"_rubber_tire";tire.data.materials.append(M["rubber"]);finish_bevel(tire,.045,2);parent(tire,root)
+    out=x+(0.17 if x>0 else -.17)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=16,radius=r*.68,depth=.05,location=(out,y,z),rotation=(0,math.pi/2,0))
+    rim=bpy.context.object;rim.name=name+"_alloy_face";rim.data.materials.append(M["alloy"]);finish_bevel(rim,.012);parent(rim,root)
+    bpy.ops.mesh.primitive_torus_add(major_radius=r*.61,minor_radius=.033,major_segments=16,minor_segments=6,
+        location=(out+(0.03 if x>0 else -.03),y,z),rotation=(0,math.pi/2,0))
+    tor=bpy.context.object;tor.name=name+"_rim_lip";tor.data.materials.append(M["chrome"]);parent(tor,root)
+    fx=out+(0.04 if x>0 else -.04)
+    for i in range(5):
+        a=2*math.pi*i/5;yy=y+math.sin(a)*r*.29;zz=z+math.cos(a)*r*.29
+        box(name+"_spoke",(fx,yy,zz),(.045,.22,.052),M["chrome"],root,.01,rot=(a,0,0))
+    bpy.ops.mesh.primitive_cylinder_add(vertices=12,radius=r*.15,depth=.06,
+        location=(fx+(0.025 if x>0 else -.025),y,z),rotation=(0,math.pi/2,0))
+    hub=bpy.context.object;hub.name=name+"_hub";hub.data.materials.append(M["chrome"]);finish_bevel(hub,.01);parent(hub,root)
+
+def arch(name,side,cy,cz,r,root,material):
+    pts=[(side*1.0,cy+math.cos(math.pi*i/16)*r,cz+math.sin(math.pi*i/16)*r) for i in range(17)]
+    line(name+"_fender_lip",pts,.04,material,root)
+
+def make_car(spec):
+    n=spec["name"];L=spec.get("length",4.45);W=spec.get("width",1.88);paint=M[spec.get("paint","blue")]
+    root=bpy.data.objects.new(n,None);bpy.context.collection.objects.link(root)
+    body_shell(n,L,W,paint,root)
+    # separate, shaped deck panels add readable hood/trunk separation without box-like body stacking
+    box(n+"_hood_top",(0,-L*.34,1.115),(W*.86,L*.25,.035),M[spec.get("hood",spec.get("paint","blue"))],root,.05)
+    box(n+"_boot_top",(0,L*.39,1.055),(W*.81,L*.15,.035),M[spec.get("trunk",spec.get("paint","blue"))],root,.035)
+    cabin(n,spec,root,paint)
+    # Door panel accents, rocker, handles and mirrors.
+    for side in (-1,1):
+        x=side*W*.505
+        box(n+"_rocker",(x,0,.61),(.055,L*.47,.13),M["dark"],root,.018)
+        for yy in (-.42,.53):
+            line(n+"_door_gap",[(x,yy,.66),(x,yy,1.10)],.012,M["dark"],root)
+        box(n+"_door_handle",(side*W*.515,.08,.99),(.035,.15,.04),M["chrome"],root,.012)
+        box(n+"_mirror",(side*W*.55,-.88,1.29),(.15,.18,.13),paint,root,.035)
+        box(n+"_mirror_glass",(side*W*.60,-.88,1.29),(.025,.11,.07),M["glass"],root,.01)
+        for cy in (-L*.29,L*.29):arch(n,side,cy,.53,.49,root,paint)
+    for side in (-1,1):
+        for cy in (-L*.305,L*.305):
+            wheel(n+"_wheel",side*W*.515,cy,.53,.43 if spec.get("kind")=="suv" else .39,root)
+    # Front fascia: recessed grille, slats, amber lamps, turn signals and metal bumper.
+    front=-L*.505
+    box(n+"_front_bumper",(0,front-.045,.66),(W*.91,.17,.19),M["chrome"],root,.035)
+    box(n+"_front_valance",(0,front+.025,.80),(W*.90,.07,.12),M["dark"],root,.018)
+    box(n+"_grille",(0,front-.018,.91),(W*.34,.045,.18),M["black"],root,.018)
+    for i in range(5):box(n+"_grille_bar",(0,front-.045,.85+i*.025),(W*.29,.018,.012),M["chrome"],root,.003)
+    for side in (-1,1):
+        box(n+"_headlamp",(side*W*.36,front-.04,.94),(.30,.07,.15),M["lamp"],root,.025)
+        box(n+"_front_indicator",(side*W*.44,front-.045,.82),(.12,.06,.055),M["tail"],root,.01)
+    rear=L*.505
+    box(n+"_rear_bumper",(0,rear+.04,.65),(W*.91,.16,.17),M["chrome"],root,.03)
+    for side in (-1,1):
+        box(n+"_tail_lamp",(side*W*.37,rear+.018,.91),(.22,.055,.24),M["tail"],root,.02)
+        box(n+"_reverse_lamp",(side*W*.37,rear+.051,.88),(.09,.018,.07),M["white"],root,.008)
+    box(n+"_number_plate",(0,rear+.052,.78),(.43,.025,.12),M["white"],root,.01)
+    for side in (-1,1):
+        box(n+"_wiper",(side*.22,-L*.205,1.20),(.34,.035,.025),M["dark"],root,.006,rot=(0,0,side*.10))
+        box(n+"_exhaust",(side*.30,rear+.12,.52),(.12,.16,.08),M["chrome"],root,.02)
+    kind=spec.get("kind","sedan")
+    if kind=="police":
         for side in (-1,1):
-            cube(spec["name"]+"_livery",(side*W*.506,0,z0+0.13),(0.025,L*.54,0.16),M[spec["stripe"]],0.012).parent=root
-    # Root at ground, all geometry localised by parenting preserving world transforms.
+            panel(n+"_white_patrol_door",[(side*(W*.512),-.38,.72),(side*(W*.512),.55,.72),
+                (side*(W*.512),.55,1.08),(side*(W*.512),-.38,1.08)],M["white"],root)
+            box(n+"_door_badge",(side*(W*.535),.08,.91),(.035,.20,.20),M["chrome"],root,.012)
+            box(n+"_white_side_stripe",(side*(W*.518),0,.73),(.035,L*.48,.065),M["white"],root,.008)
+        # unmistakable roof lightbar: black base, red/blue domes, antenna
+        box(n+"_lightbar_base",(0,-.02,2.02),(.94,.25,.10),M["black"],root,.025)
+        box(n+"_red_beacon",(-.28,-.02,2.105),(.35,.22,.13),M["red"],root,.035)
+        box(n+"_blue_beacon",(.28,-.02,2.105),(.35,.22,.13),M["blue"],root,.035)
+        box(n+"_radio_antenna",(0,.62,2.06),(.025,.025,.25),M["black"],root,.006)
+        box(n+"_push_bar",(0,front-.15,.83),(W*.70,.08,.23),M["dark"],root,.025)
+    elif kind=="taxi":
+        box(n+"_taxi_sign_base",(0,-.02,2.02),(.74,.34,.10),M["black"],root,.02)
+        box(n+"_taxi_sign",(0,-.02,2.10),(.68,.30,.12),M["yellow"],root,.025)
+        for side in (-1,1):
+            for k in range(4):box(n+"_checker",(side*(W*.522),-.30+k*.19,.84),(.025,.12,.09),M["black"],root,.005)
+    elif kind=="racer":
+        box(n+"_front_spliter",(0,front-.15,.53),(W*1.02,.28,.07),M["black"],root,.012)
+        box(n+"_rear_spoiler",(0,L*.47,1.40),(W*1.04,.15,.075),M["black"],root,.018)
+        for side in (-1,1):
+            box(n+"_spoiler_stay",(side*.55,L*.43,1.29),(.06,.09,.23),M["black"],root,.01)
+            box(n+"_stripe",(side*.25,-.18,1.15),(.09,1.35,.025),M["white"],root,.006)
+    elif kind=="suv":
+        box(n+"_roof_rail",(0,0,2.11),(W*.70,L*.40,.055),M["dark"],root,.018)
+        for side in (-1,1):box(n+"_roof_rail_side",(side*.58,0,2.14),(.055,L*.40,.06),M["chrome"],root,.012)
+    elif kind=="luxury":
+        box(n+"_hood_spine",(0,-L*.35,1.14),(.035,L*.23,.025),M["chrome"],root,.006)
+    col=box(n+"_COL",(0,0,.87),(W*.88,L*.88,.95),None,root,0)
+    col.display_type="WIRE";col.hide_render=True
     root.location=(0,0,0)
-    # Collision proxy: hidden in render, named for engine-side extraction.
-    col=cube(spec["name"]+"_COL",(0,0,0.75),(W*0.92,L*0.90,1.2),None,0)
-    col.display_type="WIRE"; col.hide_render=True; col.parent=root
-    # Parent all visible objects associated with this model, preserving transforms.
-    for ob in list(bpy.context.scene.objects):
-        if ob!=root and ob.parent is None and (ob.name.startswith(spec["name"]+"_")):
-            ob.parent=root
     return root
 
-def setup_scene(out_dir, quality):
-    bpy.ops.object.select_all(action="SELECT"); bpy.ops.object.delete(use_global=False)
-    # Ground plane and studio setup
-    floor=mat("preview_ground",(0.105,0.10,0.13))
-    cube("preview_ground",(0,0,-0.12),(30,30,0.2),floor,0)
-    bpy.ops.object.light_add(type="AREA", location=(5,-7,12)); light=bpy.context.object
-    light.data.energy=1800; light.data.shape="DISK"; light.data.size=9
-    bpy.ops.object.camera_add(location=(10,-13,12)); cam=bpy.context.object
-    cam.rotation_euler=(Vector((0,0,0.8))-cam.location).to_track_quat("-Z","Y").to_euler()
-    cam.data.type="ORTHO"; cam.data.ortho_scale=17
-    bpy.context.scene.camera=cam
-    scene=bpy.context.scene; scene.render.engine="BLENDER_EEVEE"
-    scene.eevee.taa_render_samples=16 if quality=="preview" else 48
-    scene.render.resolution_x=1400; scene.render.resolution_y=900; scene.render.resolution_percentage=100
-    scene.render.image_settings.file_format="PNG"
-    scene.view_settings.view_transform="Standard"
-    scene.display.shading.light="STUDIO"
+def setup(quality,center_x):
+    bpy.ops.object.select_all(action="SELECT");bpy.ops.object.delete(use_global=False)
+    floor=mat("studio_floor",(.16,.155,.17),.92)
+    bpy.ops.mesh.primitive_plane_add(size=100,location=(center_x,0,.17))
+    pl=bpy.context.object;pl.name="preview_floor";pl.data.materials.append(floor)
+    bpy.ops.object.light_add(type="AREA",location=(center_x+1,-7,11))
+    light=bpy.context.object;light.data.energy=1750;light.data.shape="DISK";light.data.size=8
+    bpy.ops.object.camera_add(location=(center_x+10,-17,12))
+    cam=bpy.context.object;target=Vector((center_x,0,1.0))
+    cam.rotation_euler=(target-cam.location).to_track_quat("-Z","Y").to_euler()
+    cam.data.type="ORTHO";cam.data.ortho_scale=47;bpy.context.scene.camera=cam
+    sc=bpy.context.scene;sc.render.engine="BLENDER_EEVEE"
+    sc.eevee.taa_render_samples=24 if quality=="preview" else 64
+    sc.render.resolution_x=1900;sc.render.resolution_y=1050;sc.render.resolution_percentage=100
+    sc.render.image_settings.file_format="PNG";sc.view_settings.view_transform="Standard"
+    sc.view_settings.look="Medium High Contrast";sc.view_settings.exposure=0;sc.view_settings.gamma=1
+
+def save_blend_asset(path,root):
+    bpy.data.libraries.write(path,set([root]+list(root.children_recursive)),fake_user=True,compress=True)
+
+def export_asset(root,spec,out):
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in [root]+list(root.children_recursive):o.select_set(True)
+    bpy.context.view_layer.objects.active=root
+    bpy.ops.export_scene.gltf(filepath=os.path.join(out,spec["name"]+".glb"),export_format="GLB",
+        use_selection=True,export_draco_mesh_compression_enable=False,export_apply=True)
+    save_blend_asset(os.path.join(out,spec["name"]+".blend"),root)
 
 def main():
-    args=args_after_dashes()
-    blend_dir=os.path.abspath("output/vehicles-v1")
-    os.makedirs(blend_dir,exist_ok=True)
-    setup_scene(blend_dir,args.quality)
+    args=args_cli();out=os.path.abspath("output/vehicles-v2");os.makedirs(out,exist_ok=True)
     specs=[
-      {"name":"sedan","paint":"paint_silver","length":4.2,"width":1.82,"height":1.18},
-      {"name":"sports_coupe","paint":"paint_red","length":4.25,"width":1.88,"height":1.10},
-      {"name":"taxi","paint":"paint_yellow","length":4.35,"width":1.84,"height":1.24,"roof_sign":"lamp"},
-      {"name":"police_cruiser","paint":"paint_black","length":4.55,"width":1.90,"height":1.24,"roof_sign":"white","stripe":"white"},
-      {"name":"suv","paint":"paint_green","length":4.45,"width":1.95,"height":1.55,"type":"suv"},
+      {"name":"sedan","paint":"red","length":4.35,"width":1.86,"body_top":1.17,"roof_z":1.92},
+      {"name":"luxury_sedan","paint":"navy","hood":"navy","trunk":"navy","kind":"luxury","length":4.75,"width":1.91,"body_top":1.20,"roof_z":1.96},
+      {"name":"taxi","paint":"yellow","kind":"taxi","length":4.42,"width":1.88,"body_top":1.18,"roof_z":1.94},
+      {"name":"police_cruiser","paint":"black","kind":"police","length":4.58,"width":1.92,"body_top":1.19,"roof_z":1.96},
+      {"name":"racer","paint":"blue","kind":"racer","length":4.32,"width":1.95,"body_top":1.12,"roof_z":1.82,"cab_front":-.95,"cab_rear":.74,"roof_front":-.60,"roof_rear":.48},
+      {"name":"supercar","paint":"green","kind":"racer","length":4.30,"width":1.98,"body_top":1.05,"roof_z":1.65,"cab_front":-.85,"cab_rear":.65,"roof_front":-.52,"roof_rear":.40,"cab_width":.78,"roof_width":.63},
+      {"name":"muscle","paint":"orange","kind":"racer","length":4.48,"width":1.94,"body_top":1.18,"roof_z":1.85},
+      {"name":"suv","paint":"cream","kind":"suv","length":4.55,"width":1.98,"body_top":1.28,"roof_z":2.08,"cab_front":-.96,"cab_rear":1.05,"roof_front":-.68,"roof_rear":.82,"cab_width":.86,"roof_width":.75}
     ]
-    manifest=[]
+    setup(args.quality,0)
+    roots=[]
     for i,s in enumerate(specs):
-        root=make_car(s,blend_dir)
-        root.location=(i*5.2,0,0)
-        # Select this model (plus children) and export GLB.
-        bpy.ops.object.select_all(action="DESELECT")
-        for ob in bpy.context.scene.objects:
-            if ob==root or ob.parent==root:
-                ob.select_set(True)
-        bpy.context.view_layer.objects.active=root
-        name=s["name"]
-        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(blend_dir,name+".blend"))
-        bpy.ops.export_scene.gltf(filepath=os.path.join(blend_dir,name+".glb"),
-                                  export_format="GLB",use_selection=True)
-        manifest.append({"name":name,"dimensions_m":[s["width"],s["length"],s["height"]],
-                         "forward_axis":"-Y","origin":"ground_center","format":["blend","glb"],
-                         "collision":name+"_COL"})
-    # Full pack preview
-    bpy.ops.object.select_all(action="DESELECT")
-    bpy.context.scene.render.filepath=os.path.join(blend_dir,"vehicles_contact_sheet.png")
+        root=make_car(s)
+        export_asset(root,s,out)     # export with the asset origin at world origin
+        root.location=(i*5.5,0,0)    # only then move it into the overview lineup
+        roots.append(root)
+    center=(len(specs)-1)*5.5*.5
+    # Re-aim overview camera and key light to centre the full lineup.
+    cam=bpy.context.scene.camera
+    cam.location.x+=center
+    cam.rotation_euler=(Vector((center,0,1))-cam.location).to_track_quat("-Z","Y").to_euler()
+    bpy.context.scene.render.filepath=os.path.join(out,"vehicles_contact_sheet.png")
     bpy.ops.render.render(write_still=True)
-    with open(os.path.join(blend_dir,"manifest.json"),"w") as f: json.dump(manifest,f,indent=2)
-    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(blend_dir,"vehicles_v1_master.blend"))
+    manifest=[]
+    for s in specs:
+        manifest.append({"name":s["name"],"forward_axis":"-Y","units":"meters","origin":"ground_center",
+            "files":[s["name"]+".blend",s["name"]+".glb"],"collision_object":s["name"]+"_COL","kind":s.get("kind","sedan")})
+    with open(os.path.join(out,"manifest.json"),"w",encoding="utf-8") as f:json.dump(manifest,f,indent=2)
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out,"vehicles_v2_master.blend"))
 
-if __name__=="__main__": main()
+if __name__=="__main__":main()
