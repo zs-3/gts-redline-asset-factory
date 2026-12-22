@@ -96,13 +96,14 @@ def cabin(name,spec,root,bodymat):
     panel(name+"_rear_glass",[(-wb*.80,yr+.02,zb+.035),(wb*.80,yr+.02,zb+.035),
         (wt*.86,rr+.02,zt-.045),(-wt*.86,rr+.02,zt-.045)],M["glass"],root)
     for side in (-1,1):
-        x=side*(wb+.014);y0=yf+.10;y1=rf+.09;y2=rr-.08;y3=yr-.10
+        xlow=side*(wb+.012);xhigh=side*(wt+.012)
+        y0=yf+.10;y1=rf+.09;y2=rr-.08;y3=yr-.10
         low=zb+.10;high=zt-.12;split=(y1+y2)*.51
-        panel(name+"_front_side_window",[(x,y0,low),(x,split-.035,low),(x,split-.075,high),(x,y1,high)],M["glass"],root)
-        panel(name+"_rear_side_window",[(x,split+.045,low),(x,y3,low),(x,y2,high),(x,split+.075,high)],M["glass"],root)
+        panel(name+"_front_side_window",[(xlow,y0,low),(xlow,split-.035,low),(xhigh,split-.075,high),(xhigh,y1,high)],M["glass"],root)
+        panel(name+"_rear_side_window",[(xlow,split+.045,low),(xlow,y3,low),(xhigh,y2,high),(xhigh,split+.075,high)],M["glass"],root)
         for yy in (y0,split,y3):
-            box(name+"_window_pillar",(x,yy,(low+high)*.5),(.045,.065,high-low+.08),M["dark"],root,.012)
-        line(name+"_belt_trim",[(x,y0,low-.035),(x,y3,low-.035)],.022,M["chrome"],root)
+            line(name+"_window_pillar",[(xlow,yy,low-.025),(xhigh,yy,high+.025)],.035,M["dark"],root)
+        line(name+"_belt_trim",[(xlow,y0,low-.035),(xlow,y3,low-.035)],.022,M["chrome"],root)
     box(name+"_roof",(0,(rf+rr)*.5,zt+.005),(wt*2.02,rr-rf,.045),bodymat,root,.04)
     for side in (-1,1):
         line(name+"_roof_gutter",[(side*wt*.94,rf+.02,zt+.035),(side*wt*.94,rr-.02,zt+.035)],.016,M["chrome"],root)
@@ -175,6 +176,18 @@ def make_car(spec):
                 (side*(W*.512),.55,1.08),(side*(W*.512),-.38,1.08)],M["white"],root)
             box(n+"_door_badge",(side*(W*.535),.08,.91),(.035,.20,.20),M["chrome"],root,.012)
             box(n+"_white_side_stripe",(side*(W*.518),0,.73),(.035,L*.48,.065),M["white"],root,.008)
+            bpy.ops.object.text_add(location=(side*(W*.535),.08,.91),rotation=(math.pi/2,0,side*math.pi/2))
+            lettering=bpy.context.object
+            lettering.name=n+"_POLICE_lettering"
+            lettering.data.body="POLICE"
+            lettering.data.size=.145
+            lettering.data.align_x="CENTER"
+            lettering.data.extrude=.001
+            lettering.data.materials.append(M["dark"])
+            bpy.ops.object.convert(target="MESH")
+            lettering=bpy.context.object
+            lettering.name=n+"_POLICE_lettering_mesh"
+            parent(lettering,root)
         # unmistakable roof lightbar: black base, red/blue domes, antenna
         box(n+"_lightbar_base",(0,-.02,2.02),(.94,.25,.10),M["black"],root,.025)
         box(n+"_red_beacon",(-.28,-.02,2.105),(.35,.22,.13),M["red"],root,.035)
