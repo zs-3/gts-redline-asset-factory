@@ -1,74 +1,37 @@
-name: Build Asset Pack
-
+name: Build PS1-PS2 vehicle pack
 on:
-  push:
-    branches: [main]
-    paths:
-      - "scripts/build_vehicles.py"
-      - "scripts/validate_pack.py"
-      - ".github/workflows/build-assets.yml"
   workflow_dispatch:
-    inputs:
-      quality:
-        description: Render quality
-        required: true
-        default: preview
-        type: choice
-        options:
-          - preview
-          - final
-
+  push:
+    branches: [main, ps1-ps2-rebuild]
+    paths:
+      - 'scripts/**'
+      - '.github/workflows/build-assets.yml'
+      - 'configs/**'
+      - 'README.md'
 permissions:
   contents: read
-
-concurrency:
-  group: pixel-vehicle-build
-  cancel-in-progress: true
-
+  actions: write
 jobs:
   build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
-      - name: Install Blender and image processing libraries
-        shell: bash
+      - name: Install Blender and Python dependencies
         run: |
-          set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y blender python3-numpy python3-pil libegl1 libgl1 libglx-mesa0 libegl-mesa0 libosmesa6
+          sudo apt-get install -y blender python3
           blender --version
-      - name: Build distinct pixel-art vehicle models
-        shell: bash
+      - name: Build vehicle assets
         run: |
-          set -euo pipefail
-          mkdir -p output
-          blender --background --factory-startup --python-exit-code 1 --python scripts/build_vehicles.py -- --quality "${{ inputs.quality || 'preview' }}"
-          test -s output/vehicles-v4/manifest.json
-          test -s output/vehicles-v4/vehicles_contact_sheet.png
-      - name: Pixelate renders with nearest-neighbour upscale
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          from PIL import Image
-          from pathlib import Path
-          root = Path("output/vehicles-v4")
-          files = list(root.glob("preview_*.png")) + [root / "vehicles_contact_sheet.png"]
-          for path in files:
-              image = Image.open(path).convert("RGBA")
-              image.resize((image.width * 3, image.height * 3), Image.Resampling.NEAREST).save(path)
-              print(f"Pixelated {path.name}: {image.width}x{image.height} -> {image.width*3}x{image.height*3}")
-          PY
-      - name: Validate v4 models and previews
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 scripts/validate_pack.py output/vehicles-v4
+          mkdir -p output/vehicles-v1
+          blender --background --factory-startup --python scripts/build_vehicle_pack.py -- --output output/vehicles-v1
+      - name: Validate triangle budgets and exports
+        run: python3 scripts/validate_pack.py output/vehicles-v1
       - name: Upload asset pack
         uses: actions/upload-artifact@v4
         with:
-          name: gts-pixel-vehicles-v4
-          path: output/vehicles-v4/
+          name: gts-redline-vehicles-v1
+          path: output/vehicles-v1/
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
