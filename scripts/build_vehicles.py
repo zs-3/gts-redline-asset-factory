@@ -131,7 +131,7 @@ def setup_scene(out_dir, quality):
     cam.rotation_euler=(Vector((0,0,0.8))-cam.location).to_track_quat("-Z","Y").to_euler()
     cam.data.type="ORTHO"; cam.data.ortho_scale=17
     bpy.context.scene.camera=cam
-    scene=bpy.context.scene; scene.render.engine="BLENDER_EEVEE_NEXT"
+    scene=bpy.context.scene; scene.render.engine="BLENDER_EEVEE"
     scene.eevee.taa_render_samples=16 if quality=="preview" else 48
     scene.render.resolution_x=1400; scene.render.resolution_y=900; scene.render.resolution_percentage=100
     scene.render.image_settings.file_format="PNG"
