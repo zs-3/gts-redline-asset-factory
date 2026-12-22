@@ -29,7 +29,7 @@ jobs:
       - name: Build vehicle assets
         run: |
           mkdir -p output/vehicles-v1
-          blender --background --factory-startup --python scripts/build_vehicle_pack.py -- --output output/vehicles-v1
+          EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 blender --background --factory-startup --python scripts/build_vehicle_pack.py -- --output output/vehicles-v1
       - name: Validate triangle budgets and exports
         run: python3 scripts/validate_pack.py output/vehicles-v1
       - name: Upload asset pack
