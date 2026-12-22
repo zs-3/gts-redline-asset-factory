@@ -51,6 +51,7 @@ jobs:
           QUALITY="${{ inputs.quality || 'preview' }}"
           blender --background --factory-startup --python-exit-code 1 --python scripts/build_realistic_vehicles.py -- --quality "$QUALITY"
           test -s output/realistic-vehicles-v1/manifest.json
+          python3 scripts/make_contact_sheet.py output/realistic-vehicles-v1
           test -s output/realistic-vehicles-v1/contact_sheet.png
 
       - name: Validate triangles, UVs and exports
