@@ -31,13 +31,16 @@ jobs:
       - name: Install Blender
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender
+          sudo apt-get install -y blender python3-numpy
           blender --version
+          export PYTHONPATH="/usr/lib/python3/dist-packages:${PYTHONPATH:-}"
+          blender --background --python-expr "import numpy; print('NumPy available:', numpy.__version__)"
       - name: Build assets
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p output
+          export PYTHONPATH="/usr/lib/python3/dist-packages:${PYTHONPATH:-}"
           blender --background --python-exit-code 1 --python scripts/build_vehicles.py -- --quality "${{ inputs.quality }}"
           test -s output/vehicles-v1/manifest.json
       - name: Validate exports
