@@ -281,14 +281,14 @@ def make_tire(name,x,y,z,r,root):
     # Raised sidewall beads.
     for sign in (-1,1):
         xx=x+sign*.151
-        bpy.ops.mesh.primitive_torus_add(major_radius=r*.78,minor_radius=.035,major_segments=48,minor_segments=10,
+        bpy.ops.mesh.primitive_torus_add(major_radius=r*.78,minor_radius=.035,major_segments=24,minor_segments=8,
              location=(xx,y,z),rotation=(0,math.pi/2,0))
         bead=bpy.context.object;bead.name=name+"_Sidewall_Bead";bead.data.materials.append(MAT["rubber_side"])
         for p in bead.data.polygons:p.use_smooth=True
         link_parent(bead,root)
     # Circumferential tread blocks; the sidewall retains a separate material.
-    for i in range(24):
-        a=2*math.pi*i/24
+    for i in range(16):
+        a=2*math.pi*i/16
         yy=y+math.sin(a)*(r*.94)
         zz=z+math.cos(a)*(r*.94)
         box(name+"_Tread_Block",(x,yy,zz),(.19,.075,.035),MAT["rubber_side"],root,.009,2,rotation=(a,0,0))
@@ -303,12 +303,12 @@ def make_tire(name,x,y,z,r,root):
         rim=bpy.context.object;rim.name=name+"_Alloy_Rim";rim.data.materials.append(MAT["brushed"])
         bevel(rim,.015,2);link_parent(rim,root)
         # Deep rim barrel ring and machined outer lip.
-        bpy.ops.mesh.primitive_torus_add(major_radius=r*.55,minor_radius=.026,major_segments=40,minor_segments=8,
+        bpy.ops.mesh.primitive_torus_add(major_radius=r*.55,minor_radius=.026,major_segments=24,minor_segments=6,
              location=(face_x+sign*.06,y,z),rotation=(0,math.pi/2,0))
         lip=bpy.context.object;lip.name=name+"_Machined_Rim_Lip";lip.data.materials.append(MAT["chrome"]);link_parent(lip,root)
         # Ten machined spokes plus lug nuts.
-        for j in range(8):
-            a=2*math.pi*j/8
+        for j in range(6):
+            a=2*math.pi*j/6
             yy=y+math.sin(a)*r*.34
             zz=z+math.cos(a)*r*.34
             box(name+"_Spoke",(face_x+sign*.075,yy,zz),(.045,.20,.065),MAT["chrome"],root,.018,3,rotation=(a,0,0))
@@ -318,8 +318,9 @@ def make_tire(name,x,y,z,r,root):
         for j in range(5):
             a=2*math.pi*j/5
             yy=y+math.sin(a)*r*.105;zz=z+math.cos(a)*r*.105
-            bpy.ops.mesh.primitive_uv_sphere_add(segments=12,ring_count=8,radius=.022,location=(face_x+sign*.14,yy,zz))
-            lug=bpy.context.object;lug.name=name+"_Wheel_Lug";lug.data.materials.append(MAT["brushed"]);link_parent(lug,root)
+            if sign>0:
+                bpy.ops.mesh.primitive_uv_sphere_add(segments=8,ring_count=6,radius=.022,location=(face_x+sign*.14,yy,zz))
+                lug=bpy.context.object;lug.name=name+"_Wheel_Lug";lug.data.materials.append(MAT["brushed"]);link_parent(lug,root)
 
 def make_fender_lips(name,spec,root,bodymat):
     W=spec["width"]; wb=W*.5+.014; r=spec.get("wheel_radius",.43)+.10
