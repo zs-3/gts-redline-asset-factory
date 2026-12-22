@@ -21,7 +21,7 @@ PAINT={
  "green":(.10,.27,.14),"teal":(.035,.30,.32),"silver":(.40,.43,.45),"brown":(.26,.12,.065),
  "purple":(.25,.10,.30),"grey":(.22,.24,.26),"glass":(.035,.105,.14),"rubber":(.018,.02,.025),
  "chrome":(.48,.52,.54),"light":(.95,.75,.32),"tail":(.48,.025,.018),"blue_light":(.025,.15,.75),
- "red_light":(.75,.025,.02),"interior":(.09,.075,.065),"wood":(.30,.16,.07)
+ "red_light":(.75,.025,.02),"gold":(.58,.39,.08),"interior":(.09,.075,.065),"wood":(.30,.16,.07)
 }
 def M(k): return mat(k,PAINT[k],.35 if k in ("chrome","silver") else 0,.35 if k in ("glass","chrome") else .78)
 def assign(obj, material):
@@ -99,7 +99,7 @@ def car_base(name, color, L=4.5,W=1.9, body_h=.72, roof_h=1.45, front_y=2.25, re
     for y in (-axle_y,axle_y):
         for s in (-1,1):
             x=s*(W*.50)
-            wheel(name+" wheel",x,y,tire,tire,.22)
+            wheel(name+" wheel",x,y,tire,.36,.22)
             # small dark arch accent over the wheel
             bpy.ops.mesh.primitive_torus_add(major_radius=tire+.035,minor_radius=.045,major_segments=16,minor_segments=6,
                 location=(s*(W*.50-.015),y,.48),rotation=(0,math.pi/2,0))
@@ -243,7 +243,8 @@ def add_helicopter(name):
     bar(name+" tail boom",(0,-1.0,1.55),(0,-4.0,1.85),.16,paint,10)
     uv_sphere(name+" tail fin",(0,-3.8,2.05),(.12,.40,.65),paint,10,6)
     bar(name+" tail rotor axle",(-.25,-3.9,1.9),(.25,-3.9,1.9),.06,chrome)
-    for a in (0,math.pi/2): bar(name+" tail rotor blade",(-.0,-3.9,1.9),(.0,-3.9,1.9),.05,black)
+    bar(name+" tail rotor blade vertical",(0,-3.9,1.45),(0,-3.9,2.35),.05,black)
+    bar(name+" tail rotor blade horizontal",(-.45,-3.9,1.9),(.45,-3.9,1.9),.05,black)
     # main mast and two crossing blades
     bar(name+" rotor mast",(0,0,2.18),(0,0,2.85),.08,chrome)
     bar(name+" main rotor blade L",(-5.0,0,2.85),(5.0,0,2.85),.045,black)
