@@ -1,0 +1,43 @@
+{
+  "art_direction": "realistic_game_ready_3d",
+  "max_triangles_per_asset": 30000,
+  "budget_is_ceiling_not_target": true,
+  "units": "meters",
+  "up_axis": "Z",
+  "vehicle_forward_axis": "+Y",
+  "materials": "PBR metal_roughness with clearcoat automotive paint",
+  "export": [
+    "blend",
+    "glb"
+  ],
+  "validate": [
+    "triangle_count",
+    "uv_presence",
+    "glb_presence",
+    "blend_presence",
+    "preview_presence"
+  ],
+  "initial_pack": [
+    "classic_sedan",
+    "modern_sedan",
+    "luxury_sedan",
+    "muscle_coupe",
+    "sports_coupe",
+    "suv",
+    "taxi",
+    "police_cruiser",
+    "pickup",
+    "cargo_van"
+  ],
+  "next_packs": [
+    "motorcycles",
+    "boats",
+    "helicopters",
+    "fixed_wing_aircraft",
+    "buildings",
+    "roads",
+    "vegetation",
+    "interiors",
+    "props"
+  ]
+}
