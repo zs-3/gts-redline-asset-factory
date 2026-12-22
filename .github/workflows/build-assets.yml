@@ -1,15 +1,14 @@
 name: Build Asset Pack
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/build_vehicles.py"
+      - "scripts/validate_pack.py"
+      - ".github/workflows/build-assets.yml"
   workflow_dispatch:
     inputs:
-      pack:
-        description: Asset pack to build
-        required: true
-        default: vehicles-v1
-        type: choice
-        options:
-          - vehicles-v1
       quality:
         description: Preview quality
         required: true
@@ -28,30 +27,34 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: Install Blender
+      - name: Install Blender and headless graphics libraries
+        shell: bash
         run: |
+          set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y blender python3-numpy libegl1 libgl1 libglx-mesa0 libegl-mesa0 libosmesa6
           blender --version
           export PYTHONPATH="/usr/lib/python3/dist-packages:${PYTHONPATH:-}"
           blender --background --python-expr "import numpy; print('NumPy available:', numpy.__version__)"
-      - name: Build assets
+      - name: Build vehicles v2
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p output
           export PYTHONPATH="/usr/lib/python3/dist-packages:${PYTHONPATH:-}"
-          blender --background --python-exit-code 1 --python scripts/build_vehicles.py -- --quality "${{ inputs.quality }}"
-          test -s output/vehicles-v1/manifest.json
-      - name: Validate exports
+          QUALITY="${{ inputs.quality || 'preview' }}"
+          blender --background --factory-startup --python-exit-code 1 --python scripts/build_vehicles.py -- --quality "$QUALITY"
+          test -s output/vehicles-v2/manifest.json
+          test -s output/vehicles-v2/vehicles_contact_sheet.png
+      - name: Validate v2 exports
         shell: bash
         run: |
           set -euo pipefail
-          python3 scripts/validate_pack.py output/vehicles-v1
+          python3 scripts/validate_pack.py output/vehicles-v2
       - name: Upload asset pack
         uses: actions/upload-artifact@v4
         with:
-          name: gts-vehicles-v1
-          path: output/vehicles-v1/
+          name: gts-vehicles-v2
+          path: output/vehicles-v2/
           if-no-files-found: error
           retention-days: 14
