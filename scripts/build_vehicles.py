@@ -336,6 +336,6 @@ def main():
         manifest.append({"name":s["name"],"forward_axis":"-Y","units":"meters","origin":"ground_center",
             "files":[s["name"]+".blend",s["name"]+".glb"],"collision_object":s["name"]+"_COL","kind":s.get("kind","sedan")})
     with open(os.path.join(out,"manifest.json"),"w",encoding="utf-8") as f:json.dump(manifest,f,indent=2)
-    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out,"vehicles_v2_master.blend"))
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out,"vehicles_v3_master.blend"))
 
 if __name__=="__main__":main()
